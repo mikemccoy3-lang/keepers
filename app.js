@@ -327,7 +327,13 @@ async function restore(file) {
     renderMore(); toast("Backup restored.");
   } catch { toast("That isn't a Keepers backup file."); }
 }
+async function offlineReady(line) {
+  let ok = false;
+  try { const reg = await navigator.serviceWorker?.getRegistration(); ok = !!reg?.active && !!(await caches.match("app.js")); } catch {}
+  line.textContent = ok ? "Offline: Ready. Keepers opens without a signal." : "Offline: Not ready yet. Close Keepers, then open it again while you're online.";
+}
 function renderMore() {
+  const offline = h("p", { className: "soft" }); offlineReady(offline);
   const pickFile = h("input", { type: "file", accept: ".json,application/json", hidden: true, onchange: e => { const f = e.target.files[0]; e.target.value = ""; if (f) restore(f); } });
   view.replaceChildren(h("h1", {}, "More"),
     h("h2", {}, "Backup"),
@@ -341,7 +347,8 @@ function renderMore() {
     ...S.stashes.map(s => h("div", { className: "setting" }, s, h("button", { className: "btn bad", "aria-label": `Delete stash ${s}`, onclick: () => {
       if (!confirm(`Delete the stash "${s}"? The cards in it stay in your library.`)) return;
       S.stashes = S.stashes.filter(x => x !== s); for (const k of Object.values(S.kept)) k.stashes = k.stashes.filter(x => x !== s); save(); renderMore(); } }, "Delete"))),
-    S.stashes.length ? "" : h("p", { className: "soft" }, "No stashes. Open a card in Library to make one."));
+    S.stashes.length ? "" : h("p", { className: "soft" }, "No stashes. Open a card in Library to make one."),
+    h("h2", {}, "Travel"), offline);
 }
 
 /* ---------- Navigation and startup ---------- */
