@@ -84,7 +84,7 @@ function spread(list, n) { // at most 2 from one person, never back to back when
   while (pool.length) { const i = pool.findIndex(c => c.title !== out.at(-1)?.title); out.push(pool.splice(Math.max(0, i), 1)[0]); }
   return out;
 }
-function pick(n, skip) {
+function pick(n, skip, tipShown = false) {
   const pool = allCards().filter(c => !skip.has(c.id) && !S.off.includes(c.topic));
   const mine = pool.filter(c => c.id.startsWith("u-") && !S.seen[c.id] && !S.kept[c.id]); // your imports come first
   const groups = {};
@@ -95,27 +95,24 @@ function pick(n, skip) {
   const ready = [...mine, ...mixed, ...old], ideas = ready.filter(c => !isQuote(c));
   // Quotes lead. About 1 card in 10 is an idea, plus up to 4 in 10 when you've imported some of your own.
   const imported = mine.filter(c => !isQuote(c)).length;
-  const quotes = spread(ready.filter(isQuote), n), ni = Math.max(n - quotes.length, Math.min(ideas.length, Math.max(1, Math.round(n / 10), Math.min(imported, Math.round(n * 0.4)))));
+  const quotes = spread(ready.filter(isQuote), n), ni = Math.max(n - quotes.length, Math.min(ideas.length, Math.max(tipShown ? 0 : Math.max(1, Math.round(n / 10)), Math.min(imported, Math.round(n * 0.4)))));
   const out = quotes.slice(0, n - ni), tips = ideas.slice(0, ni), gap = (out.length + tips.length) / (tips.length || 1);
   tips.forEach((c, i) => out.splice(Math.floor(gap * i + gap / 2), 0, c)); // spread them through the set
   return out.map(c => c.id);
 }
-const MIX = 2; // raise this when the daily mix changes
+const MIX = 3; // raise this when the daily mix changes, and today's cards get re-dealt
 function ensureDay() {
   const today = dayKey();
-  if (S.day?.date === today) {
-    if (S.mix === MIX) return;
-    // The mix changed in an update: keep what's been read or is up for review, and re-deal the rest of today.
-    const D = S.day, stay = D.ids.filter((id, i) => i <= D.at || D.review.includes(id));
-    if (D.at < D.ids.length) D.ids = [...stay, ...pick(D.ids.length - stay.length, new Set([...stay, ...Object.keys(S.kept)]))];
-    S.mix = MIX; save(); return;
-  }
-  S.mix = MIX;
-  const live = new Set(allCards().map(c => c.id));
-  const review = Object.keys(S.kept).filter(id => live.has(id) && S.kept[id].due <= today)
-    .sort((a, b) => (S.kept[a].due < S.kept[b].due ? -1 : 1)).slice(0, Math.max(2, Math.round(S.perDay * 0.4)));
-  const ids = [...review, ...pick(S.perDay - review.length, new Set(review))];
+  if (S.day?.date === today && S.mix === MIX) return;
+  const graded = S.day?.date === today ? S.day.grades : {};
+  const byId = new Map(allCards().map(c => [c.id, c])), isTip = id => !isQuote(byId.get(id)) && !id.startsWith("u-");
+  const due = Object.keys(S.kept).filter(id => byId.has(id) && S.kept[id].due <= today && !graded[id])
+    .sort((a, b) => (S.kept[a].due < S.kept[b].due ? -1 : 1));
+  const tip = due.find(isTip); // at most one kept tip a day, so quotes stay the main thing
+  const review = due.filter(id => !isTip(id) || id === tip).slice(0, Math.max(2, Math.round(S.perDay * 0.4)));
+  const ids = [...review, ...pick(S.perDay - review.length, new Set(review), review.some(isTip))];
   S.day = { date: today, ids, review, grades: {}, at: 0, done: false };
+  S.mix = MIX;
   save();
 }
 function keep(id, on = true) {
@@ -234,7 +231,7 @@ function renderLibrary() {
       if (lib.topic && c.topic !== lib.topic) return false;
       const text = `${c.title} ${c.idea} ${c.source} ${c.topic}`.toLowerCase();
       return words.every(w => text.includes(w));
-    }).sort((a, b) => (S.kept[b.id]?.at || "").localeCompare(S.kept[a.id]?.at || ""));
+    }).sort((a, b) => (S.kept[b.id]?.at || "").localeCompare(S.kept[a.id]?.at || "") || isQuote(b) - isQuote(a));
     const filtered = words.length || lib.topic;
     info.textContent = found.length ? `${found.length} ${found.length === 1 ? "card" : "cards"}`
       : filtered ? "No matches. Try fewer words, or look in Every card."
@@ -348,6 +345,17 @@ async function restore(file) {
     renderMore(); toast("Backup restored.");
   } catch { toast("That isn't a Keepers backup file."); }
 }
+const APP_VERSION = 5; // keep in step with VERSION in sw.js
+async function checkForUpdate() {
+  toast("Checking...");
+  try {
+    const reg = await navigator.serviceWorker.getRegistration();
+    await reg.update();
+    const next = reg.installing || reg.waiting;
+    if (!next) return toast("You have the latest version.");
+    next.addEventListener("statechange", () => { if (next.state === "activated") location.reload(); });
+  } catch { toast("Couldn't check. Make sure you're online, then try again."); }
+}
 async function offlineReady(line) {
   let ok = false;
   try { const reg = await navigator.serviceWorker?.getRegistration(); ok = !!reg?.active && !!(await caches.match("app.js")); } catch {}
@@ -369,7 +377,9 @@ function renderMore() {
       if (!confirm(`Delete the stash "${s}"? The cards in it stay in your library.`)) return;
       S.stashes = S.stashes.filter(x => x !== s); for (const k of Object.values(S.kept)) k.stashes = k.stashes.filter(x => x !== s); save(); renderMore(); } }, "Delete"))),
     S.stashes.length ? "" : h("p", { className: "soft" }, "No stashes. Open a card in Library to make one."),
-    h("h2", {}, "Travel"), offline);
+    h("h2", {}, "App"), offline,
+    h("p", { className: "soft" }, `Version ${APP_VERSION}, ${allCards().filter(isQuote).length} quotes`),
+    h("button", { className: "btn wide", onclick: checkForUpdate }, "Check for updates"));
 }
 
 /* ---------- Navigation and startup ---------- */
@@ -383,7 +393,10 @@ function show(name, arg) {
 show("today");
 if (damaged) toast("Your saved cards couldn't be read. Restore a backup from More.");
 else if (Object.keys(S.kept).length >= 10 && (!S.lastBackup || S.lastBackup < inDays(-30))) toast("Time for a backup. It's under More.");
-document.addEventListener("visibilitychange", () => { if (!document.hidden && tab === "today" && S.day?.date !== dayKey()) show("today"); });
+document.addEventListener("visibilitychange", () => { if (document.hidden) return;
+  if (tab === "today" && S.day?.date !== dayKey()) show("today");
+  navigator.serviceWorker?.getRegistration().then(reg => reg?.update()).catch(() => {}); // iPhones resume apps without reloading, so check here too
+});
 navigator.storage?.persist?.().catch(() => {});
 if ("serviceWorker" in navigator) {
   const updating = !!navigator.serviceWorker.controller; // reload once when an update lands, but never while you're typing
