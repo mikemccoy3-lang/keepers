@@ -2,9 +2,9 @@
 /* ---------- Storage: everything lives in one saved object on this phone ---------- */
 const KEY = "keepers";
 const STEPS = [1, 3, 7, 21, 60]; // days until a kept card comes back
-const COLORS = { Fitness: "#C8371F", Habits: "#1F5FBF", Money: "#1E6B45", AI: "#5A3FB0", Leadership: "#8A4B08", Marriage: "#A52A5B", Quotes: "#343B45" };
+const COLORS = { Quotes: "#343B45", Fitness: "#C8371F", Habits: "#1F5FBF", Money: "#1E6B45", AI: "#5A3FB0", Leadership: "#8A4B08", Marriage: "#A52A5B" };
 const EXTRA = ["#2B6470", "#7A3B2E", "#3D4F8F", "#5B5F1E", "#6B3A78"];
-const fresh = () => ({ v: 1, cards: [], edits: {}, hidden: {}, kept: {}, stashes: ["Favorites"], seen: {}, day: null, perDay: 10, off: [], lastBackup: null });
+const fresh = () => ({ v: 1, cards: [], edits: {}, hidden: {}, kept: {}, stashes: ["Favorites"], seen: {}, day: null, perDay: 10, off: [], lastBackup: null, mix: 0 });
 const obj = x => (x && typeof x === "object" && !Array.isArray(x) ? x : {});
 const strs = x => (Array.isArray(x) ? x.filter(s => typeof s === "string" && s.trim()) : []);
 
@@ -27,6 +27,7 @@ function normalize(raw) { // makes saved or restored data safe to use
   if (r.day && Array.isArray(r.day.ids)) s.day = { date: r.day.date, ids: strs(r.day.ids), review: strs(r.day.review), grades: obj(r.day.grades), at: r.day.at | 0, done: !!r.day.done };
   s.perDay = [5, 10, 15, 20].includes(r.perDay) ? r.perDay : 10;
   s.off = strs(r.off); s.lastBackup = typeof r.lastBackup === "string" ? r.lastBackup : null;
+  s.mix = r.mix | 0;
   return s;
 }
 let S, damaged = false;
@@ -70,9 +71,19 @@ const allCards = () => [...window.STARTER_CARDS.map(c => (S.edits[c.id] ? { id: 
 const topics = () => [...new Set([...Object.keys(COLORS), ...allCards().map(c => c.topic)])].filter(t => allCards().some(c => c.topic === t));
 const colorOf = t => COLORS[t] || EXTRA[[...t].reduce((n, ch) => n + ch.codePointAt(0), 0) % EXTRA.length];
 const isQuote = c => c.topic === "Quotes";
+const hash = t => [...t].reduce((n, ch) => (n * 31 + ch.codePointAt(0)) >>> 0, 7);
+const QUOTE_COLORS = ["#343B45", "#1F4E79", "#6B2D2A", "#1E5A48", "#4A3A78", "#6A4510"];
+const cardColor = c => (isQuote(c) ? QUOTE_COLORS[hash(c.title) % QUOTE_COLORS.length] : colorOf(c.topic)); // each person keeps one color
 const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 
 /* ---------- Choosing the day's cards ---------- */
+function spread(list, n) { // at most 2 from one person, never back to back when avoidable
+  const count = {}, first = [], extra = [];
+  for (const c of list) ((count[c.title] = (count[c.title] || 0) + 1) <= 2 ? first : extra).push(c);
+  const pool = [...first, ...extra].slice(0, n), out = [];
+  while (pool.length) { const i = pool.findIndex(c => c.title !== out.at(-1)?.title); out.push(pool.splice(Math.max(0, i), 1)[0]); }
+  return out;
+}
 function pick(n, skip) {
   const pool = allCards().filter(c => !skip.has(c.id) && !S.off.includes(c.topic));
   const mine = pool.filter(c => c.id.startsWith("u-") && !S.seen[c.id] && !S.kept[c.id]); // your imports come first
@@ -81,15 +92,25 @@ function pick(n, skip) {
   const mixed = [], order = shuffle(Object.keys(groups));
   while (order.some(t => groups[t].length)) for (const t of order) if (groups[t].length) mixed.push(groups[t].shift()); // one per topic, round and round
   const old = pool.filter(c => S.seen[c.id] && !S.kept[c.id]).sort((a, b) => (S.seen[a.id] < S.seen[b.id] ? -1 : 1)); // nothing new left: oldest first
-  const ready = [...mine, ...mixed, ...old], quotes = ready.filter(isQuote), ideas = ready.filter(c => !isQuote(c));
-  const nq = Math.max(Math.min(quotes.length, Math.round(n / 5)), Math.min(quotes.length, n - ideas.length)); // about 1 card in 5 is a quote
-  const out = ideas.slice(0, n - nq), gap = (out.length + nq) / (nq || 1);
-  quotes.slice(0, nq).forEach((q, i) => out.splice(Math.floor(gap * i + gap / 2), 0, q)); // spread them through the set
+  const ready = [...mine, ...mixed, ...old], ideas = ready.filter(c => !isQuote(c));
+  // Quotes lead. About 1 card in 10 is an idea, plus up to 4 in 10 when you've imported some of your own.
+  const imported = mine.filter(c => !isQuote(c)).length;
+  const quotes = spread(ready.filter(isQuote), n), ni = Math.max(n - quotes.length, Math.min(ideas.length, Math.max(1, Math.round(n / 10), Math.min(imported, Math.round(n * 0.4)))));
+  const out = quotes.slice(0, n - ni), tips = ideas.slice(0, ni), gap = (out.length + tips.length) / (tips.length || 1);
+  tips.forEach((c, i) => out.splice(Math.floor(gap * i + gap / 2), 0, c)); // spread them through the set
   return out.map(c => c.id);
 }
+const MIX = 2; // raise this when the daily mix changes
 function ensureDay() {
   const today = dayKey();
-  if (S.day?.date === today) return;
+  if (S.day?.date === today) {
+    if (S.mix === MIX) return;
+    // The mix changed in an update: keep what's been read or is up for review, and re-deal the rest of today.
+    const D = S.day, stay = D.ids.filter((id, i) => i <= D.at || D.review.includes(id));
+    if (D.at < D.ids.length) D.ids = [...stay, ...pick(D.ids.length - stay.length, new Set([...stay, ...Object.keys(S.kept)]))];
+    S.mix = MIX; save(); return;
+  }
+  S.mix = MIX;
   const live = new Set(allCards().map(c => c.id));
   const review = Object.keys(S.kept).filter(id => live.has(id) && S.kept[id].due <= today)
     .sort((a, b) => (S.kept[a].due < S.kept[b].due ? -1 : 1)).slice(0, Math.max(2, Math.round(S.perDay * 0.4)));
@@ -172,7 +193,7 @@ function renderToday() {
   }
   const faces = cards.map((c, i) => {
     const isReview = D.review.includes(c.id) && S.kept[c.id];
-    const a = h("article", { className: "card", color: colorOf(c.topic), "aria-label": `Card ${i + 1}` });
+    const a = h("article", { className: "card", color: cardColor(c), "aria-label": `Card ${i + 1}` });
     const kind = h("p", { className: "kind" }, isReview ? `${c.topic}, from your keepers` : c.topic);
     if (!isReview) { a.append(kind, ...face(c), sourceLine(c) || ""); return a; }
     const open = () => {
@@ -219,7 +240,7 @@ function renderLibrary() {
       : filtered ? "No matches. Try fewer words, or look in Every card."
       : lib.scope === "kept" ? "Nothing kept yet. Tap Keep on a card in Today and it'll show up here."
       : "This stash is empty. Open a kept card to add it here.";
-    list.replaceChildren(...found.map(c => h("li", {}, h("button", { className: "row", color: colorOf(c.topic), onclick: () => openCard(c.id, draw) }, h("i"), h("b", {}, isQuote(c) ? c.idea : c.title), h("span", {}, [isQuote(c) ? c.title : c.topic, ...(S.kept[c.id]?.stashes || [])].join(", "))))));
+    list.replaceChildren(...found.map(c => h("li", {}, h("button", { className: "row", color: cardColor(c), onclick: () => openCard(c.id, draw) }, h("i"), h("b", {}, isQuote(c) ? c.idea : c.title), h("span", {}, [isQuote(c) ? c.title : c.topic, ...(S.kept[c.id]?.stashes || [])].join(", "))))));
   }
   const search = h("input", { className: "search", type: "search", placeholder: "Search your cards", "aria-label": "Search your cards", value: lib.q, oninput: e => { lib.q = e.target.value; draw(); } });
   view.replaceChildren(h("h1", {}, "Library"), search, scopes, tops, h("div", { className: "wide" }, info), list); draw();
@@ -236,7 +257,7 @@ function openCard(id, changed) {
   const listen = h("button", { className: "btn", onclick: () => { if (speaking) stopSpeech(); else speak(c, label); label(); } });
   const label = () => listen.replaceChildren(icon(speaking ? "stop" : "listen"), speaking ? "Stop" : "Listen"); label();
   openSheet(h("div", { className: "head" }, h("b", {}, k ? "Kept" : "Not kept"), closeBtn()),
-    h("article", { className: "card", color: colorOf(c.topic) }, h("p", { className: "kind" }, c.topic), ...face(c), sourceLine(c)),
+    h("article", { className: "card", color: cardColor(c) }, h("p", { className: "kind" }, c.topic), ...face(c), sourceLine(c)),
     h("div", { className: "acts" }, listen, h("button", { className: "btn main", "aria-pressed": !!k, onclick: () => { keep(id, !k); again(); } }, icon("keep", "fillable"), k ? "Kept" : "Keep")),
     h("h2", {}, "Stashes"),
     h("div", { className: "chips wrap" }, S.stashes.map(s => h("button", { className: "chip", "aria-pressed": !!k?.stashes.includes(s), onclick: () => {
@@ -301,7 +322,7 @@ function renderAdd(edit) {
           if (!out.length) return toast(dupes ? "You already have all of those cards." : "Those cards are missing a title or an idea.");
           S.cards.push(...out); if (!save()) { S.cards = S.cards.filter(c => !out.includes(c)); return; }
           paste.value = "";
-          toast(`Added ${out.length} ${out.length === 1 ? "card" : "cards"}. They'll come up first tomorrow.` + (bad + dupes ? ` Skipped ${bad + dupes}.` : ""));
+          toast(`Added ${out.length} ${out.length === 1 ? "card" : "cards"}. They'll start showing up tomorrow.` + (bad + dupes ? ` Skipped ${bad + dupes}.` : ""));
         } catch (e) { toast(e.message); }
       } }, "Import cards")),
     h("h2", {}, "Write your own"), form);
@@ -364,4 +385,8 @@ if (damaged) toast("Your saved cards couldn't be read. Restore a backup from Mor
 else if (Object.keys(S.kept).length >= 10 && (!S.lastBackup || S.lastBackup < inDays(-30))) toast("Time for a backup. It's under More.");
 document.addEventListener("visibilitychange", () => { if (!document.hidden && tab === "today" && S.day?.date !== dayKey()) show("today"); });
 navigator.storage?.persist?.().catch(() => {});
-if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+if ("serviceWorker" in navigator) {
+  const updating = !!navigator.serviceWorker.controller; // reload once when an update lands, but never while you're typing
+  navigator.serviceWorker.addEventListener("controllerchange", () => { if (updating && tab === "today" && !sheet.open && !speaking) location.reload(); });
+  navigator.serviceWorker.register("sw.js").catch(() => {});
+}
