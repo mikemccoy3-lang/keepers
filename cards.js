@@ -253,7 +253,23 @@
       ["Benjamin Franklin", "If you would not be forgotten, as soon as you are dead and rotten, either write things worth reading, or do things worth the writing.", "Poor Richard's Almanack, 1738"],
       ["Benjamin Franklin", "Dost thou love life? Then do not squander time, for that's the stuff life is made of.", "Poor Richard's Almanack, 1746"],
       ["Benjamin Franklin", "Little strokes fell great oaks.", "Poor Richard's Almanack, 1750"],
-      ["Benjamin Franklin", "Experience keeps a dear school, yet fools will learn in no other.", "Poor Richard's Almanack, 1743"]
+      ["Benjamin Franklin", "Experience keeps a dear school, yet fools will learn in no other.", "Poor Richard's Almanack, 1743"],
+      ["Lao Tzu", "He who knows other men is discerning; he who knows himself is intelligent.", "Tao Te Ching, chapter 33, translated by James Legge"],
+      ["Lao Tzu", "He who overcomes others is strong; he who overcomes himself is mighty.", "Tao Te Ching, chapter 33, translated by James Legge"],
+      ["Lao Tzu", "He who is satisfied with his lot is rich.", "Tao Te Ching, chapter 33, translated by James Legge"],
+      ["Lao Tzu", "The highest excellence is like that of water.", "Tao Te Ching, chapter 8, translated by James Legge"],
+      ["Lao Tzu", "When the work is done, and one's name is becoming distinguished, to withdraw into obscurity is the way of Heaven.", "Tao Te Ching, chapter 9, translated by James Legge"],
+      ["Lao Tzu", "The sufficiency of contentment is an enduring and unchanging sufficiency.", "Tao Te Ching, chapter 46, translated by James Legge"],
+      ["Lao Tzu", "All difficult things in the world are sure to arise from a previous state in which they were easy, and all great things from one in which they were small.", "Tao Te Ching, chapter 63, translated by James Legge"],
+      ["Lao Tzu", "The tree which fills the arms grew from the tiniest sprout.", "Tao Te Ching, chapter 64, translated by James Legge"],
+      ["Lao Tzu", "I have three precious things which I prize and hold fast. The first is gentleness; the second is economy; and the third is shrinking from taking precedence of others.", "Tao Te Ching, chapter 67, translated by James Legge"],
+      ["Lao Tzu", "There is nothing in the world more soft and weak than water, and yet for attacking things that are firm and strong there is nothing that can take precedence of it.", "Tao Te Ching, chapter 78, translated by James Legge"],
+      ["Lao Tzu", "He who stands on his tiptoes does not stand firm.", "Tao Te Ching, chapter 24, translated by James Legge"],
+      ["Lao Tzu", "Sincere words are not fine; fine words are not sincere.", "Tao Te Ching, chapter 81, translated by James Legge"],
+      ["Lao Tzu", "The more that he expends for others, the more does he possess of his own; the more that he gives to others, the more does he have himself.", "Tao Te Ching, chapter 81, translated by James Legge"],
+      ["Lao Tzu", "The softest thing in the world dashes against and overcomes the hardest.", "Tao Te Ching, chapter 43, translated by James Legge"],
+      ["Lao Tzu", "A violent wind does not last for a whole morning; a sudden rain does not last for the whole day.", "Tao Te Ching, chapter 23, translated by James Legge"],
+      ["Lao Tzu", "Governing a great state is like cooking small fish.", "Tao Te Ching, chapter 60, translated by James Legge"]
     ]
   };
   window.STARTER_CARDS = Object.entries(DECK).flatMap(([topic, rows]) =>
