@@ -313,5 +313,18 @@ window.SIMPLE = {
   "quotes-311": "Listen first, think before you talk, and don't get angry fast.",
   "quotes-312": "If you say you have faith but never act on it, it isn't really alive.",
   "quotes-313": "Give all your worries to God, because he cares about you.",
-  "quotes-314": "Where there's real love, there's no room for fear."
+  "quotes-314": "Where there's real love, there's no room for fear.",
+  "quotes-315": "The choices you make at key moments decide where your life goes.",
+  "quotes-316": "How well you talk with other people, and with yourself, decides how good your life feels.",
+  "quotes-317": "Where you end up depends more on what you choose than on what you were handed.",
+  "quotes-318": "Saying you'll change doesn't count. You've only decided once you've done something about it.",
+  "quotes-319": "Whatever you pay attention to gets your effort, so choose carefully what you think about.",
+  "quotes-320": "Before your life can change in a big way, you have to change what you believe is possible.",
+  "quotes-321": "What holds you back isn't a lack of money, time or help. What matters is how hard you look for a way with what you have.",
+  "quotes-322": "You'll make mistakes like everyone else. Aim to be a good person who keeps learning, not a flawless one.",
+  "quotes-323": "We feel happy when we're getting better at something, even if we aren't there yet.",
+  "quotes-324": "Doing something with what you know beats just knowing it.",
+  "quotes-325": "The strongest tool you have is your ability to choose.",
+  "quotes-326": "What you believe can build you up or tear you down, so check which one yours are doing.",
+  "quotes-327": "Treat your life like your best work. Put real care into it and don't settle for good enough."
 };

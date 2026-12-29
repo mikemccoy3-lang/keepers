@@ -389,7 +389,20 @@
       ["James 1:19", "Let every man be swift to hear, slow to speak, slow to wrath.", "King James Bible"],
       ["James 2:17", "Faith, if it hath not works, is dead, being alone.", "King James Bible"],
       ["1 Peter 5:7", "Casting all your care upon him; for he careth for you.", "King James Bible"],
-      ["1 John 4:18", "There is no fear in love; but perfect love casteth out fear.", "King James Bible"]
+      ["1 John 4:18", "There is no fear in love; but perfect love casteth out fear.", "King James Bible"],
+      ["Tony Robbins", "It is in your moments of decision that your destiny is shaped.", "Awaken the Giant Within"],
+      ["Tony Robbins", "The quality of your life is the quality of your communication.", "Unlimited Power"],
+      ["Tony Robbins", "Know that it's your decisions, and not your conditions, that determine your destiny.", "Awaken the Giant Within"],
+      ["Tony Robbins", "If there's no action, you haven't truly decided.", "Awaken the Giant Within"],
+      ["Tony Robbins", "Where focus goes, energy flows.", "tonyrobbins.com"],
+      ["Tony Robbins", "All personal breakthroughs begin with a change in beliefs.", "Awaken the Giant Within"],
+      ["Tony Robbins", "The defining factor is never resources; it's resourcefulness.", "TED talk, 2006"],
+      ["Tony Robbins", "Don't try to be perfect; just be an excellent example of being human.", "Awaken the Giant Within"],
+      ["Tony Robbins", "Progress equals happiness.", "tonyrobbins.com"],
+      ["Tony Robbins", "Execution will trump knowledge every day of the week.", "MONEY Master the Game"],
+      ["Tony Robbins", "Decision is the ultimate power.", "TED talk, 2006"],
+      ["Tony Robbins", "Beliefs have the power to create and the power to destroy.", "Awaken the Giant Within"],
+      ["Tony Robbins", "I challenge you to make your life a masterpiece.", "Unlimited Power"]
     ]
   };
   window.STARTER_CARDS = Object.entries(DECK).flatMap(([topic, rows]) =>

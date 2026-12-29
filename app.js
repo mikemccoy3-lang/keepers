@@ -358,7 +358,7 @@ async function restore(file) {
     renderMore(); toast("Backup restored.");
   } catch { toast("That isn't a Keepers backup file."); }
 }
-const APP_VERSION = 10; // keep in step with VERSION in sw.js
+const APP_VERSION = 11; // keep in step with VERSION in sw.js
 async function checkForUpdate() {
   toast("Checking...");
   try {
