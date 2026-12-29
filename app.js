@@ -135,7 +135,7 @@ function speak(card, onend) {
   if (!window.speechSynthesis) return toast("This browser can't read aloud.");
   speechSynthesis.cancel();
   const token = speaking = {};
-  utter = new SpeechSynthesisUtterance(isQuote(card) ? `${card.idea} ${card.title}.` : `${card.title}. ${card.idea}`);
+  utter = new SpeechSynthesisUtterance(isQuote(card) ? `${card.idea} ${card.title}.${opened.has(card.id) && meaning(card) ? ` In plain English: ${meaning(card)}` : ""}` : `${card.title}. ${card.idea}`);
   utter.lang = "en-US";
   utter.onend = utter.onerror = () => { if (speaking === token) { speaking = null; onend(); } };
   speechSynthesis.speak(utter);
@@ -143,7 +143,20 @@ function speak(card, onend) {
 
 /* ---------- What a card says ---------- */
 const words = c => (isQuote(c) ? h("blockquote", { className: c.idea.length > 110 ? "quote long" : "quote" }, `\u201C${c.idea}\u201D`) : h("p", { className: "idea" }, c.idea));
-const face = c => (isQuote(c) ? [words(c), h("h2", { className: "by" }, c.title)] : [h("h2", {}, c.title), words(c)]);
+const face = c => (isQuote(c) ? [words(c), h("h2", { className: "by" }, c.title), simplify(c)] : [h("h2", {}, c.title), words(c)]);
+const wording = new Map(window.STARTER_CARDS.map(c => [c.id, c.idea]));
+const meaning = c => (isQuote(c) && wording.get(c.id) === c.idea ? window.SIMPLE?.[c.id] : null); // none if you've reworded the quote
+const opened = new Set(); // which meanings are showing
+function simplify(c) {
+  const text = meaning(c); if (!text) return "";
+  const box = h("div", { className: "plain", role: "status" }), btn = h("button", { className: "simplify", onclick: () => {
+    opened.has(c.id) ? opened.delete(c.id) : opened.add(c.id); draw();
+    const card = btn.closest(".card"); if (opened.has(c.id)) card.scrollTop = card.scrollHeight; // long quotes: bring the meaning into view
+  } });
+  const draw = () => { const on = opened.has(c.id); btn.textContent = on ? "Hide meaning" : "Simplify"; btn.setAttribute("aria-expanded", on); box.replaceChildren(...(on ? [h("b", {}, "In plain English"), h("p", {}, text)] : [])); };
+  draw();
+  return h("div", { className: "simple" }, box, btn);
+}
 
 /* ---------- Today ---------- */
 let tab = "today";
@@ -345,7 +358,7 @@ async function restore(file) {
     renderMore(); toast("Backup restored.");
   } catch { toast("That isn't a Keepers backup file."); }
 }
-const APP_VERSION = 9; // keep in step with VERSION in sw.js
+const APP_VERSION = 10; // keep in step with VERSION in sw.js
 async function checkForUpdate() {
   toast("Checking...");
   try {
