@@ -2,7 +2,7 @@
 /* ---------- Storage: everything lives in one saved object on this phone ---------- */
 const KEY = "keepers";
 const STEPS = [1, 3, 7, 21, 60]; // days until a kept card comes back
-const COLORS = { Quotes: "#343B45", Fitness: "#C8371F", Habits: "#1F5FBF", Money: "#1E6B45", AI: "#5A3FB0", Leadership: "#8A4B08", Marriage: "#A52A5B" };
+const COLORS = { Quotes: "#343B45", Lessons: "#0F5C66", Fitness: "#C8371F", Habits: "#1F5FBF", Money: "#1E6B45", AI: "#5A3FB0", Leadership: "#8A4B08", Marriage: "#A52A5B" };
 const EXTRA = ["#2B6470", "#7A3B2E", "#3D4F8F", "#5B5F1E", "#6B3A78"];
 const fresh = () => ({ v: 1, cards: [], edits: {}, hidden: {}, kept: {}, stashes: ["Favorites"], seen: {}, day: null, perDay: 10, off: [], lastBackup: null, mix: 0 });
 const obj = x => (x && typeof x === "object" && !Array.isArray(x) ? x : {});
@@ -71,6 +71,8 @@ const allCards = () => [...window.STARTER_CARDS.map(c => (S.edits[c.id] ? { id: 
 const topics = () => [...new Set([...Object.keys(COLORS), ...allCards().map(c => c.topic)])].filter(t => allCards().some(c => c.topic === t));
 const colorOf = t => COLORS[t] || EXTRA[[...t].reduce((n, ch) => n + ch.codePointAt(0), 0) % EXTRA.length];
 const isQuote = c => c.topic === "Quotes";
+const isLesson = c => c.topic === "Lessons";
+const kindOf = c => (isLesson(c) ? "Lesson" : c.topic);
 const hash = t => [...t].reduce((n, ch) => (n * 31 + ch.codePointAt(0)) >>> 0, 7);
 const QUOTE_COLORS = ["#343B45", "#1F4E79", "#6B2D2A", "#1E5A48", "#4A3A78", "#6A4510"];
 const cardColor = c => (isQuote(c) ? QUOTE_COLORS[hash(c.title) % QUOTE_COLORS.length] : colorOf(c.topic)); // each person keeps one color
@@ -92,15 +94,21 @@ function pick(n, skip, tipShown = false) {
   const mixed = [], order = shuffle(Object.keys(groups));
   while (order.some(t => groups[t].length)) for (const t of order) if (groups[t].length) mixed.push(groups[t].shift()); // one per topic, round and round
   const old = pool.filter(c => S.seen[c.id] && !S.kept[c.id]).sort((a, b) => (S.seen[a.id] < S.seen[b.id] ? -1 : 1)); // nothing new left: oldest first
-  const ready = [...mine, ...mixed, ...old], ideas = ready.filter(c => !isQuote(c));
-  // Quotes lead. About 1 card in 10 is an idea, plus up to 4 in 10 when you've imported some of your own.
+  const ready = [...mine, ...mixed, ...old];
+  const isBuiltInLesson = c => isLesson(c) && !c.id.startsWith("u-");
+  const lessons = ready.filter(isBuiltInLesson), ideas = ready.filter(c => !isQuote(c) && !isBuiltInLesson(c));
+  // Quotes lead. In 10 cards, 1 is a lesson and 1 is a life tip, plus up to 4 in 10 when you've imported some of your own.
   const imported = mine.filter(c => !isQuote(c)).length;
-  const quotes = spread(ready.filter(isQuote), n), ni = Math.max(n - quotes.length, Math.min(ideas.length, Math.max(tipShown ? 0 : Math.max(1, Math.round(n / 10)), Math.min(imported, Math.round(n * 0.4)))));
-  const out = quotes.slice(0, n - ni), tips = ideas.slice(0, ni), gap = (out.length + tips.length) / (tips.length || 1);
-  tips.forEach((c, i) => out.splice(Math.floor(gap * i + gap / 2), 0, c)); // spread them through the set
+  const quotes = spread(ready.filter(isQuote), n);
+  let nl = n > 12 ? 2 : 1, nt = tipShown ? 0 : Math.max(1, Math.round(n / 10));
+  if (n <= 5 && nt && lessons.length && ideas.length) Math.random() < 0.5 ? (nl = 0) : (nt = 0); // short days get one or the other
+  nl = Math.min(lessons.length, Math.max(nl, n - quotes.length - ideas.length)); // fill in when other topics are off
+  const ni = Math.max(n - nl - quotes.length, Math.min(ideas.length, Math.max(nt, Math.min(imported, Math.round(n * 0.4)))));
+  const out = quotes.slice(0, Math.max(0, n - ni - nl)), extras = shuffle([...ideas.slice(0, ni), ...lessons.slice(0, nl)]), gap = (out.length + extras.length) / (extras.length || 1);
+  extras.forEach((c, i) => out.splice(Math.floor(gap < 2 ? gap * i + gap / 2 : gap * i + 1 + Math.random() * (gap - 1)), 0, c)); // spread through the set, in a different spot each day
   return out.map(c => c.id);
 }
-const MIX = 3; // raise this when the daily mix changes, and today's cards get re-dealt
+const MIX = 4; // raise this when the daily mix changes, and today's cards get re-dealt
 function ensureDay() {
   const today = dayKey();
   if (S.day?.date === today && S.mix === MIX) return;
@@ -108,7 +116,7 @@ function ensureDay() {
   const byId = new Map(allCards().map(c => [c.id, c])), isTip = id => !isQuote(byId.get(id)) && !id.startsWith("u-");
   const due = Object.keys(S.kept).filter(id => byId.has(id) && S.kept[id].due <= today && !graded[id])
     .sort((a, b) => (S.kept[a].due < S.kept[b].due ? -1 : 1));
-  const tip = due.find(isTip); // at most one kept tip a day, so quotes stay the main thing
+  const tip = due.find(isTip); // at most one kept tip or lesson a day, so quotes stay the main thing
   const review = due.filter(id => !isTip(id) || id === tip).slice(0, Math.max(2, Math.round(S.perDay * 0.4)));
   const ids = [...review, ...pick(S.perDay - review.length, new Set(review), review.some(isTip))];
   S.day = { date: today, ids, review, grades: {}, at: 0, done: false };
@@ -142,8 +150,8 @@ function speak(card, onend) {
 }
 
 /* ---------- What a card says ---------- */
-const words = c => (isQuote(c) ? h("blockquote", { className: c.idea.length > 110 ? "quote long" : "quote" }, `\u201C${c.idea}\u201D`) : h("p", { className: "idea" }, c.idea));
-const face = c => (isQuote(c) ? [words(c), h("h2", { className: "by" }, c.title), simplify(c)] : [h("h2", {}, c.title), words(c)]);
+const words = c => (isQuote(c) ? h("blockquote", { className: c.idea.length > 110 ? "quote long" : "quote" }, `\u201C${c.idea}\u201D`) : h("p", { className: isLesson(c) ? "idea lesson" : "idea" }, c.idea));
+const face = c => (isQuote(c) ? [words(c), h("h2", { className: "by" }, c.title), simplify(c)] : [h("h2", { className: isLesson(c) ? "headline" : "" }, c.title), words(c)]);
 const wording = new Map(window.STARTER_CARDS.map(c => [c.id, c.idea]));
 const meaning = c => (isQuote(c) && wording.get(c.id) === c.idea ? window.SIMPLE?.[c.id] : null); // none if you've reworded the quote
 const opened = new Set(); // which meanings are showing
@@ -204,7 +212,7 @@ function renderToday() {
   const faces = cards.map((c, i) => {
     const isReview = D.review.includes(c.id) && S.kept[c.id];
     const a = h("article", { className: "card", color: cardColor(c), "aria-label": `Card ${i + 1}` });
-    const kind = h("p", { className: "kind" }, isReview ? `${c.topic}, from your keepers` : c.topic);
+    const kind = h("p", { className: "kind" }, isReview ? `${kindOf(c)}, from your keepers` : kindOf(c));
     if (!isReview) { a.append(kind, ...face(c), sourceLine(c) || ""); return a; }
     const open = () => {
       const g = good => h("button", { "aria-pressed": D.grades[c.id]?.good === good, onclick: () => { grade(c.id, good); open(); toast(`Back in ${STEPS[S.kept[c.id].step]} ${STEPS[S.kept[c.id].step] === 1 ? "day" : "days"}.`); } }, good ? "Remembered" : "Forgot");
@@ -244,7 +252,7 @@ function renderLibrary() {
       if (lib.topic && c.topic !== lib.topic) return false;
       const text = `${c.title} ${c.idea} ${c.source} ${c.topic}`.toLowerCase();
       return words.every(w => text.includes(w));
-    }).sort((a, b) => (S.kept[b.id]?.at || "").localeCompare(S.kept[a.id]?.at || "") || isQuote(b) - isQuote(a));
+    }).sort((a, b) => (S.kept[b.id]?.at || "").localeCompare(S.kept[a.id]?.at || "") || isQuote(b) - isQuote(a) || isLesson(b) - isLesson(a));
     const filtered = words.length || lib.topic;
     info.textContent = found.length ? `${found.length} ${found.length === 1 ? "card" : "cards"}`
       : filtered ? "No matches. Try fewer words, or look in Every card."
@@ -267,7 +275,7 @@ function openCard(id, changed) {
   const listen = h("button", { className: "btn", onclick: () => { if (speaking) stopSpeech(); else speak(c, label); label(); } });
   const label = () => listen.replaceChildren(icon(speaking ? "stop" : "listen"), speaking ? "Stop" : "Listen"); label();
   openSheet(h("div", { className: "head" }, h("b", {}, k ? "Kept" : "Not kept"), closeBtn()),
-    h("article", { className: "card", color: cardColor(c) }, h("p", { className: "kind" }, c.topic), ...face(c), sourceLine(c)),
+    h("article", { className: "card", color: cardColor(c) }, h("p", { className: "kind" }, kindOf(c)), ...face(c), sourceLine(c)),
     h("div", { className: "acts" }, listen, h("button", { className: "btn main", "aria-pressed": !!k, onclick: () => { keep(id, !k); again(); } }, icon("keep", "fillable"), k ? "Kept" : "Keep")),
     h("h2", {}, "Stashes"),
     h("div", { className: "chips wrap" }, S.stashes.map(s => h("button", { className: "chip", "aria-pressed": !!k?.stashes.includes(s), onclick: () => {
@@ -358,7 +366,7 @@ async function restore(file) {
     renderMore(); toast("Backup restored.");
   } catch { toast("That isn't a Keepers backup file."); }
 }
-const APP_VERSION = 12; // keep in step with VERSION in sw.js
+const APP_VERSION = 13; // keep in step with VERSION in sw.js
 async function checkForUpdate() {
   toast("Checking...");
   try {
@@ -391,7 +399,7 @@ function renderMore() {
       S.stashes = S.stashes.filter(x => x !== s); for (const k of Object.values(S.kept)) k.stashes = k.stashes.filter(x => x !== s); save(); renderMore(); } }, "Delete"))),
     S.stashes.length ? "" : h("p", { className: "soft" }, "No stashes. Open a card in Library to make one."),
     h("h2", {}, "App"), offline,
-    h("p", { className: "soft" }, `Version ${APP_VERSION}, ${allCards().filter(isQuote).length} quotes`),
+    h("p", { className: "soft" }, `Version ${APP_VERSION}, ${allCards().filter(isQuote).length} quotes, ${allCards().filter(isLesson).length} lessons`),
     h("button", { className: "btn wide", onclick: checkForUpdate }, "Check for updates"));
 }
 
