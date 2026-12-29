@@ -328,7 +328,14 @@
       ["Charles F. Haanel", "The predominant thought or the mental attitude is the magnet, and the law is that like attracts like.", "The Master Key System"],
       ["Charles F. Haanel", "Harmony in the world within will be reflected in the world without by harmonious conditions, agreeable surroundings, the best of everything.", "The Master Key System"],
       ["Rhonda Byrne", "There is a truth deep down inside of you that has been waiting for you to discover it, and that truth is this: you deserve all good things life has to offer.", "The Secret, 2006"],
-      ["Rhonda Byrne", "Be grateful for what you have now.", "The Secret, 2006"]
+      ["Rhonda Byrne", "Be grateful for what you have now.", "The Secret, 2006"],
+      ["Archimedes", "Give me a place to stand and with a lever I will move the whole world.", "As told by Diodorus Siculus, first century BC"],
+      ["Archimedes", "Eureka! I have found it!", "His shout on solving the gold crown puzzle, as told by Vitruvius"],
+      ["Archimedes", "I beg you, don't disturb this.", "His last words, guarding his drawing in the dust, as told by Valerius Maximus"],
+      ["Archimedes", "How many theorems in geometry which have seemed at first impracticable are in time successfully worked out!", "On Spirals, translated by T. L. Heath"],
+      ["Archimedes", "Those who claim to discover everything but produce no proofs of the same may be confuted as having actually pretended to discover the impossible.", "On Spirals, translated by T. L. Heath"],
+      ["Archimedes", "Certain things first became clear to me by a mechanical method, although they had to be demonstrated by geometry afterwards.", "The Method, translated by T. L. Heath"],
+      ["Archimedes", "It is of course easier, when we have previously acquired, by the method, some knowledge of the questions, to supply the proof than it is to find it without any previous knowledge.", "The Method, translated by T. L. Heath"]
     ]
   };
   window.STARTER_CARDS = Object.entries(DECK).flatMap(([topic, rows]) =>
