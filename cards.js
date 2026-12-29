@@ -402,7 +402,22 @@
       ["Tony Robbins", "Execution will trump knowledge every day of the week.", "MONEY Master the Game"],
       ["Tony Robbins", "Decision is the ultimate power.", "TED talk, 2006"],
       ["Tony Robbins", "Beliefs have the power to create and the power to destroy.", "Awaken the Giant Within"],
-      ["Tony Robbins", "I challenge you to make your life a masterpiece.", "Unlimited Power"]
+      ["Tony Robbins", "I challenge you to make your life a masterpiece.", "Unlimited Power"],
+      ["Jim Rohn", "Discipline is the bridge between goals and accomplishment.", "The Treasury of Quotes"],
+      ["Jim Rohn", "Don't wish it were easier, wish you were better.", "Leading an Inspired Life"],
+      ["Jim Rohn", "Either you run the day or the day runs you.", "Seminars and speeches"],
+      ["Jim Rohn", "Take care of your body. It's the only place you have to live.", "The Art of Exceptional Living"],
+      ["Jim Rohn", "Formal education will make you a living; self-education will make you a fortune.", "The Treasury of Quotes"],
+      ["Jim Rohn", "You cannot change your destination overnight, but you can change your direction overnight.", "The Treasury of Quotes"],
+      ["Jim Rohn", "Success is nothing more than a few simple disciplines, practiced every day.", "jimrohn.com"],
+      ["Jim Rohn", "How long should you try? Until.", "The Treasury of Quotes"],
+      ["Jim Rohn", "Miss a meal if you have to, but don't miss a book.", "The Treasury of Quotes"],
+      ["Jim Rohn", "For things to change, you have to change.", "The Art of Exceptional Living"],
+      ["Jim Rohn", "Don't let your learning lead to knowledge. Let your learning lead to action.", "The Art of Exceptional Living"],
+      ["Jim Rohn", "Never begin the day until it is finished on paper.", "The Treasury of Quotes"],
+      ["Jim Rohn", "You cannot change the seasons. But you can change yourself.", "Weekend Seminar"],
+      ["Jim Rohn", "In leadership we teach: Don't send your ducks to eagle school.", "The Treasury of Quotes"],
+      ["Jim Rohn", "The greatest gift you can give somebody is your own personal development.", "The Treasury of Quotes"]
     ]
   };
   window.STARTER_CARDS = Object.entries(DECK).flatMap(([topic, rows]) =>

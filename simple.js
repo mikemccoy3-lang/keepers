@@ -326,5 +326,20 @@ window.SIMPLE = {
   "quotes-324": "Doing something with what you know beats just knowing it.",
   "quotes-325": "The strongest tool you have is your ability to choose.",
   "quotes-326": "What you believe can build you up or tear you down, so check which one yours are doing.",
-  "quotes-327": "Treat your life like your best work. Put real care into it and don't settle for good enough."
+  "quotes-327": "Treat your life like your best work. Put real care into it and don't settle for good enough.",
+  "quotes-328": "Wanting something isn't enough. Doing the work, even when you don't feel like it, is what gets you there.",
+  "quotes-329": "Life won't always get easier, so build the skills to handle it.",
+  "quotes-330": "Plan your day, or other people and problems will fill it for you.",
+  "quotes-331": "You only get one body, so eat well, move and rest. You can't trade it in for another.",
+  "quotes-332": "School can get you a job. What you keep teaching yourself after that can take you much further.",
+  "quotes-333": "You can't fix everything today, but you can start heading the right way today.",
+  "quotes-334": "Success comes from small good habits you repeat daily, not from one big move.",
+  "quotes-335": "Don't set a date to give up. Keep going until it works.",
+  "quotes-336": "Feeding your mind matters as much as feeding your body, so make time to read.",
+  "quotes-337": "If you want a different life, start by doing something different yourself.",
+  "quotes-338": "Don't just collect information. Use what you learn.",
+  "quotes-339": "Write down your plan for the day before you start it.",
+  "quotes-340": "Some things are out of your hands. How you prepare and respond is up to you.",
+  "quotes-341": "Don't try to force people into roles that don't suit them. Put them where their strengths fit.",
+  "quotes-342": "When you work on becoming a better person, everyone around you benefits."
 };
