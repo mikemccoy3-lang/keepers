@@ -2,9 +2,9 @@
 /* ---------- Storage: everything lives in one saved object on this phone ---------- */
 const KEY = "keepers";
 const STEPS = [1, 3, 7, 21, 60]; // days until a kept card comes back
-const COLORS = { Quotes: "#343B45", Lessons: "#0F5C66", Fitness: "#C8371F", Habits: "#1F5FBF", Money: "#1E6B45", AI: "#5A3FB0", Leadership: "#8A4B08", Marriage: "#A52A5B" };
+const COLORS = { Quotes: "#343B45", Lessons: "#0F5C66", Cases: "#343B45", Fitness: "#C8371F", Habits: "#1F5FBF", Money: "#1E6B45", AI: "#5A3FB0", Leadership: "#8A4B08", Marriage: "#A52A5B" };
 const EXTRA = ["#2B6470", "#7A3B2E", "#3D4F8F", "#5B5F1E", "#6B3A78"];
-const fresh = () => ({ v: 1, cards: [], edits: {}, hidden: {}, kept: {}, stashes: ["Favorites"], seen: {}, day: null, perDay: 10, off: [], lastBackup: null, mix: 0 });
+const fresh = () => ({ v: 1, cards: [], edits: {}, hidden: {}, kept: {}, stashes: ["Favorites"], seen: {}, day: null, perDay: 10, off: [], lastBackup: null, mix: 0, cases: {} });
 const obj = x => (x && typeof x === "object" && !Array.isArray(x) ? x : {});
 const strs = x => (Array.isArray(x) ? x.filter(s => typeof s === "string" && s.trim()) : []);
 
@@ -28,6 +28,7 @@ function normalize(raw) { // makes saved or restored data safe to use
   s.perDay = [5, 10, 15, 20].includes(r.perDay) ? r.perDay : 10;
   s.off = strs(r.off); s.lastBackup = typeof r.lastBackup === "string" ? r.lastBackup : null;
   s.mix = r.mix | 0;
+  for (const [k, v] of Object.entries(obj(r.cases))) if ([0, 1, 2].includes(v)) s.cases[k] = v; // which option you chose in each case
   return s;
 }
 let S, damaged = false;
@@ -58,7 +59,7 @@ function h(tag, props = {}, ...kids) { // builds elements as text, so card conte
 }
 const ICONS = {
   today: "M4 7h12v13H4zM8 7V4h12v13h-4", library: "M5 4v16M10 4v16M15 4l4 16", add: "M12 5v14M5 12h14", more: "M4 7h16M4 12h16M4 17h16",
-  keep: "M6 3h12v18l-6-5-6 5z", listen: "M4 9v6h4l5 4V5L8 9zM16.5 8.5a5 5 0 0 1 0 7M19 6a9 9 0 0 1 0 12", stop: "M6 6h12v12H6z"
+  cases: "M12 21v-8M12 13L5 6M12 13l7-7M5 11V6h5M14 6h5v5", keep: "M6 3h12v18l-6-5-6 5z", listen: "M4 9v6h4l5 4V5L8 9zM16.5 8.5a5 5 0 0 1 0 7M19 6a9 9 0 0 1 0 12", stop: "M6 6h12v12H6z"
 };
 function icon(name, cls = "") {
   const s = document.createElementNS("http://www.w3.org/2000/svg", "svg"), p = document.createElementNS(s.namespaceURI, "path");
@@ -67,12 +68,15 @@ function icon(name, cls = "") {
 let toastTimer;
 function toast(msg) { const t = $("#toast"); (sheet.open ? sheet : document.body).append(t); t.textContent = msg; t.classList.add("on"); clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove("on"), 3200); }
 
-const allCards = () => [...window.STARTER_CARDS.map(c => (S.edits[c.id] ? { id: c.id, ...S.edits[c.id] } : c)), ...S.cards].filter(c => !S.hidden[c.id]);
+const CASES = window.CASES || [];
+const caseCard = c => ({ id: `cases-${c.id}`, topic: "Cases", title: c.title, idea: c.lesson, source: c.source, link: "" });
+const CASE_CARDS = CASES.map(caseCard); // a case's lesson becomes a card only once you keep it, so nothing is given away early
+const allCards = () => [...[...window.STARTER_CARDS, ...CASE_CARDS.filter(c => S.kept[c.id])].map(c => (S.edits[c.id] ? { id: c.id, ...S.edits[c.id] } : c)), ...S.cards].filter(c => !S.hidden[c.id]);
 const topics = () => [...new Set([...Object.keys(COLORS), ...allCards().map(c => c.topic)])].filter(t => allCards().some(c => c.topic === t));
 const colorOf = t => COLORS[t] || EXTRA[[...t].reduce((n, ch) => n + ch.codePointAt(0), 0) % EXTRA.length];
 const isQuote = c => c.topic === "Quotes";
 const isLesson = c => c.topic === "Lessons";
-const kindOf = c => (isLesson(c) ? "Lesson" : c.topic);
+const kindOf = c => (isLesson(c) ? "Lesson" : c.id.startsWith("cases-") ? "From a case" : c.topic);
 const hash = t => [...t].reduce((n, ch) => (n * 31 + ch.codePointAt(0)) >>> 0, 7);
 const QUOTE_COLORS = ["#343B45", "#1F4E79", "#6B2D2A", "#1E5A48", "#4A3A78", "#6A4510"];
 const cardColor = c => (isQuote(c) ? QUOTE_COLORS[hash(c.title) % QUOTE_COLORS.length] : colorOf(c.topic)); // each person keeps one color
@@ -207,7 +211,8 @@ function renderToday() {
     const kept = cards.filter(c => S.kept[c.id]).length, more = pick(S.perDay, new Set([...D.ids, ...Object.keys(S.kept)]));
     end.replaceChildren(h("h2", {}, cards.length ? "That's it for today." : "No cards to show."),
       h("p", { className: "soft" }, cards.length ? `You read ${cards.length} and kept ${kept}. Fresh cards tomorrow.` : "Turn on a topic in More, or add some cards."),
-      more.length ? h("button", { className: "btn", onclick: () => { D.ids.push(...more); D.done = false; D.at = at; save(); renderToday(); } }, `Show ${more.length} more`) : "");
+      more.length ? h("button", { className: "btn", onclick: () => { D.ids.push(...more); D.done = false; D.at = at; save(); renderToday(); } }, `Show ${more.length} more`) : "",
+      nextCase() ? h("button", { className: "btn", onclick: () => show("cases", nextCase().id) }, icon("cases"), "Try a case") : "");
   }
   const faces = cards.map((c, i) => {
     const isReview = D.review.includes(c.id) && S.kept[c.id];
@@ -231,6 +236,57 @@ function renderToday() {
   deck.addEventListener("keydown", e => { const d = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (d) { e.preventDefault(); go(Math.max(0, Math.min(cards.length, at + d))); } });
   view.replaceChildren(h("header", { className: "top" }, h("h1", {}, new Date().toLocaleDateString("en-US", { weekday: "long", month: "short", day: "numeric" })), count), h("div", { className: "bar" }, fill), deck, row);
   deck.scrollLeft = pos(at); moved();
+}
+
+/* ---------- Cases: step into a real decision ---------- */
+const nextCase = () => CASES.find(c => !(c.id in S.cases));
+const SCALES = [["b", "Bold", "c", "Careful"], ["l", "Long game", "q", "Quick results"], ["p", "People first", "n", "Numbers first"]];
+function leanings() { // counts how many of your calls leaned each way
+  const picked = CASES.filter(c => c.id in S.cases).map(c => c.options[S.cases[c.id]][2]);
+  return SCALES.map(([a, A, b, B]) => ({ A, B, a: picked.filter(t => t.includes(a)).length, b: picked.filter(t => t.includes(b)).length }));
+}
+function renderCases(id) {
+  if (id) return playCase(CASES.find(c => c.id === id));
+  const done = CASES.filter(c => c.id in S.cases), next = nextCase(), matched = done.filter(c => S.cases[c.id] === c.real).length;
+  const start = c => show("cases", c.id);
+  view.replaceChildren(h("h1", {}, "Cases"),
+    h("p", { className: "soft" }, "Step into a real decision. Make your call, then see what happened. About two minutes each."),
+    next ? h("article", { className: "card next", color: next.color }, h("p", { className: "kind" }, done.length ? "Up next" : "Start here"), h("h2", { className: "headline" }, next.title), h("p", {}, `${next.place}. ${next.kind}.`), h("button", { className: "go", onclick: () => start(next) }, "Start this case"))
+      : h("p", { className: "note" }, `You've finished all ${CASES.length} cases. Open any of them to read it again.`),
+    h("h2", {}, "How you decide"),
+    done.length < 3 ? h("p", { className: "soft" }, `Finish 3 cases to see your patterns. ${done.length} done so far.`)
+      : h("div", { className: "note" }, ...leanings().map(s => h("div", { className: "lean" }, h("p", {}, h("b", {}, s.A), h("span", {}, `${s.a} to ${s.b}`), h("b", {}, s.B)), h("div", { className: "split", "aria-hidden": "true" }, h("i", { style: `flex:${s.a}` }), h("i", { style: `flex:${s.b}` })))),
+        h("p", { className: "soft" }, `From ${done.length} cases. You made the same call as the real person in ${matched}. These are patterns, not grades.`)),
+    h("h2", {}, `All cases, ${done.length} of ${CASES.length} done`),
+    h("ul", { className: "list" }, CASES.map(c => h("li", {}, h("button", { className: "row", color: c.color, onclick: () => start(c) }, h("i"), h("b", {}, c.title), h("span", {}, `${c.kind}, ${c.place}${c.id in S.cases ? ". Done" : ""}`))))));
+}
+function playCase(c) {
+  view.className = "play";
+  const STEPS_IN = ["The situation", "The idea", "The numbers", "Your call", "What happened", "The lesson"], last = STEPS_IN.length - 1;
+  let step = c.id in S.cases ? last : 0;
+  function draw(focus) {
+    stopSpeech();
+    const cardId = `cases-${c.id}`, following = nextCase(), mine = c.options[S.cases[c.id]], head = h("h2", { className: "headline", tabIndex: -1 }, [c.title, c.idea[0], "What you know", c.ask, mine && (S.cases[c.id] === c.real ? "You made the same call" : "They went another way"), "What to take with you"][step]);
+    const body = [
+      () => [h("p", { className: "idea lesson" }, c.situation)],
+      () => [h("p", { className: "idea lesson" }, c.idea[1])],
+      () => [h("dl", { className: "facts" }, c.facts.map(([k, v]) => h("div", {}, h("dt", {}, k), h("dd", {}, v))))],
+      () => [h("div", { className: "choices" }, [0, 1, 2].map(n => (n + c.real + 3 - [1, 0, 2][CASES.indexOf(c) % 3]) % 3).map(i => [...c.options[i].slice(0, 2), i]).map(([label, why, i]) => h("button", { "aria-pressed": S.cases[c.id] === i, onclick: () => { S.cases[c.id] = i; save(); step = 4; draw(true); } }, h("b", {}, label), h("span", {}, why))))],
+      () => [h("p", { className: "idea lesson" }, h("b", {}, `You chose: ${mine[0]}. `), mine[3]), h("p", { className: "idea lesson" }, h("b", {}, "What happened: "), c.happened)],
+      () => [h("p", { className: "takeaway" }, c.lesson), following ? h("button", { className: "go", onclick: () => show("cases", following.id) }, "Next case") : "", h("p", { className: "src" }, `Source: ${c.source}`)]
+    ][step]();
+    const card = h("article", { className: "card", color: c.color }, h("p", { className: "kind" }, step ? STEPS_IN[step] : `${STEPS_IN[0]}: ${c.place}`), head, ...body);
+    const listen = h("button", { className: "btn", onclick: () => { if (speaking) { stopSpeech(); label(); } else { speak({ id: "", topic: "", title: head.textContent, idea: body.filter(Boolean).flatMap(e => [...(e.matches(".facts, .choices") ? e.children : [e])]).filter(e => e && !e.matches(".go")).map(e => [...e.children].length > 1 ? [...e.children].map(x => x.textContent).join(". ") : e.textContent).join(" ") }, label); label(); } } });
+    const label = () => listen.replaceChildren(icon(speaking ? "stop" : "listen"), speaking ? "Stop" : "Listen"); label();
+    const go = d => () => { step += d; draw(true); };
+    const main = step < last && step !== 3 ? h("button", { className: "btn main", onclick: go(1) }, step === 2 ? "Your call" : "Next")
+      : step === last ? h("button", { className: "btn main", "aria-pressed": !!S.kept[cardId], onclick: () => { const on = !S.kept[cardId]; if (on) delete S.hidden[cardId]; keep(cardId, on); draw(); toast(on ? "Lesson kept. It'll come back tomorrow." : "Removed from your kept cards."); } }, icon("keep", "fillable"), S.kept[cardId] ? "Kept" : "Keep") : "";
+    view.replaceChildren(h("header", { className: "top" }, h("button", { className: "back", onclick: () => show("cases") }, "All cases"), h("span", { className: "count" }, `${step + 1} of ${STEPS_IN.length}`)),
+      h("div", { className: "bar" }, h("i", { style: `transform:scaleX(${(step + 1) / STEPS_IN.length})` })), card,
+      h("div", { className: "acts" }, step ? h("button", { className: "btn", onclick: go(-1) }, "Back") : "", listen, main));
+    if (focus) head.focus({ preventScroll: true });
+  }
+  draw();
 }
 
 /* ---------- Library ---------- */
@@ -269,7 +325,7 @@ sheet.addEventListener("click", e => { if (e.target === sheet) sheet.close(); })
 sheet.addEventListener("close", () => { stopSpeech(); document.body.append($("#toast")); });
 
 function openCard(id, changed) {
-  const c = allCards().find(x => x.id === id); if (!c) return;
+  const c = allCards().find(x => x.id === id); if (!c) return sheet.close();
   const again = () => { changed(); openCard(id, changed); };
   const k = S.kept[id];
   const listen = h("button", { className: "btn", onclick: () => { if (speaking) stopSpeech(); else speak(c, label); label(); } });
@@ -366,7 +422,7 @@ async function restore(file) {
     renderMore(); toast("Backup restored.");
   } catch { toast("That isn't a Keepers backup file."); }
 }
-const APP_VERSION = 13; // keep in step with VERSION in sw.js
+const APP_VERSION = 14; // keep in step with VERSION in sw.js
 async function checkForUpdate() {
   toast("Checking...");
   try {
@@ -392,23 +448,23 @@ function renderMore() {
     h("h2", {}, "Daily cards"),
     h("label", { className: "setting" }, "Cards per day", h("select", { onchange: e => { S.perDay = +e.target.value; save(); toast("Starts with tomorrow's cards."); } }, [5, 10, 15, 20].map(n => h("option", { value: n, selected: n === S.perDay }, String(n))))),
     h("h2", {}, "Topics in Today"), h("p", { className: "soft" }, "Changes start with tomorrow's cards."),
-    ...topics().map(t => h("label", { className: "setting" }, t, h("input", { type: "checkbox", checked: !S.off.includes(t), onchange: e => { S.off = S.off.filter(x => x !== t); if (!e.target.checked) S.off.push(t); save(); } }))),
+    ...topics().filter(t => allCards().some(c => c.topic === t && !c.id.startsWith("cases-"))).map(t => h("label", { className: "setting" }, t, h("input", { type: "checkbox", checked: !S.off.includes(t), onchange: e => { S.off = S.off.filter(x => x !== t); if (!e.target.checked) S.off.push(t); save(); } }))),
     h("h2", {}, "Stashes"),
     ...S.stashes.map(s => h("div", { className: "setting" }, s, h("button", { className: "btn bad", "aria-label": `Delete stash ${s}`, onclick: () => {
       if (!confirm(`Delete the stash "${s}"? The cards in it stay in your library.`)) return;
       S.stashes = S.stashes.filter(x => x !== s); for (const k of Object.values(S.kept)) k.stashes = k.stashes.filter(x => x !== s); save(); renderMore(); } }, "Delete"))),
     S.stashes.length ? "" : h("p", { className: "soft" }, "No stashes. Open a card in Library to make one."),
     h("h2", {}, "App"), offline,
-    h("p", { className: "soft" }, `Version ${APP_VERSION}, ${allCards().filter(isQuote).length} quotes, ${allCards().filter(isLesson).length} lessons`),
+    h("p", { className: "soft" }, `Version ${APP_VERSION}, ${allCards().filter(isQuote).length} quotes, ${allCards().filter(isLesson).length} lessons, ${CASES.length} cases`),
     h("button", { className: "btn wide", onclick: checkForUpdate }, "Check for updates"));
 }
 
 /* ---------- Navigation and startup ---------- */
-const TABS = [["today", "Today"], ["library", "Library"], ["add", "Add"], ["more", "More"]];
+const TABS = [["today", "Today"], ["cases", "Cases"], ["library", "Library"], ["add", "Add"], ["more", "More"]];
 function show(name, arg) {
   stopSpeech(); tab = name; view.className = name;
   $("#tabs").replaceChildren(...TABS.map(([id, label]) => h("button", { "aria-current": id === name ? "page" : null, onclick: () => show(id) }, icon(id), label)));
-  ({ today: renderToday, library: renderLibrary, add: () => renderAdd(arg), more: renderMore })[name]();
+  ({ today: renderToday, cases: () => renderCases(arg), library: renderLibrary, add: () => renderAdd(arg), more: renderMore })[name]();
   view.scrollTop = 0;
 }
 show("today");
