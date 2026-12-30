@@ -1,10 +1,10 @@
 "use strict";
 /* ---------- Storage: everything lives in one saved object on this phone ---------- */
 const KEY = "keepers";
-const STEPS = [1, 3, 7, 21, 60]; // days until a kept card comes back
-const COLORS = { Quotes: "#343B45", Lessons: "#0F5C66", Cases: "#343B45", Fitness: "#C8371F", Habits: "#1F5FBF", Money: "#1E6B45", AI: "#5A3FB0", Leadership: "#8A4B08", Marriage: "#A52A5B" };
+const COLORS = { Quotes: "#343B45", Lessons: "#0F5C66", Stories: "#343B45", Dilemmas: "#343B45", Cases: "#343B45", Fitness: "#C8371F", Habits: "#1F5FBF", Money: "#1E6B45", AI: "#5A3FB0", Leadership: "#8A4B08", Marriage: "#A52A5B" };
 const EXTRA = ["#2B6470", "#7A3B2E", "#3D4F8F", "#5B5F1E", "#6B3A78"];
-const fresh = () => ({ v: 1, cards: [], edits: {}, hidden: {}, kept: {}, stashes: ["Favorites"], seen: {}, day: null, perDay: 10, off: [], lastBackup: null, mix: 0, cases: {} });
+const fresh = () => ({ v: 1, cards: [], edits: {}, hidden: {}, kept: {}, stashes: [], seen: {}, day: null, perDay: 10, off: [], lastBackup: null, mix: 0, stories: {}, dilemmas: {}, cases: {} }); // kept = your favorites, stashes = folders inside them;
+const dayKey = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 const obj = x => (x && typeof x === "object" && !Array.isArray(x) ? x : {});
 const strs = x => (Array.isArray(x) ? x.filter(s => typeof s === "string" && s.trim()) : []);
 
@@ -16,19 +16,24 @@ function safeLink(s) {
   if (!s) return "";
   try { const u = new URL(/^[a-z][a-z0-9+.-]*:/i.test(s) ? s : "https://" + s); return /^https?:$/.test(u.protocol) ? u.href : ""; } catch { return ""; }
 }
+const folders = x => [...new Set(strs(x))].filter(s => s !== "Favorites"); // everything saved is a favorite now, so the old folder of that name isn't needed
 function normalize(raw) { // makes saved or restored data safe to use
   const r = obj(raw), s = fresh();
   s.cards = (Array.isArray(r.cards) ? r.cards : []).filter(c => typeof c?.id === "string" && c.title && c.idea).map(c => ({ id: c.id, ...cleanCard(c) }));
   for (const [k, v] of Object.entries(obj(r.edits))) s.edits[k] = cleanCard(v);
   s.hidden = obj(r.hidden); s.seen = obj(r.seen);
-  s.stashes = Array.isArray(r.stashes) ? [...new Set(strs(r.stashes))] : s.stashes;
-  for (const [k, v] of Object.entries(obj(r.kept))) if (v && typeof v.due === "string")
-    s.kept[k] = { at: v.at || v.due, due: v.due, step: Math.min(STEPS.length - 1, Math.max(0, v.step | 0)), stashes: strs(v.stashes) };
-  if (r.day && Array.isArray(r.day.ids)) s.day = { date: r.day.date, ids: strs(r.day.ids), review: strs(r.day.review), grades: obj(r.day.grades), at: r.day.at | 0, done: !!r.day.done };
+  s.stashes = Array.isArray(r.stashes) ? folders(r.stashes) : [];
+  for (const [k, v] of Object.entries(obj(r.kept))) if (v && typeof v === "object") s.kept[k] = { at: typeof v.at === "string" ? v.at : dayKey(), stashes: folders(v.stashes), note: typeof v.note === "string" ? v.note : "" };
+  if (r.day && Array.isArray(r.day.ids)) {
+    const old = strs(r.day.review), ids = strs(r.day.ids), at = r.day.at | 0; // older versions brought saved cards back for review, so drop any still in today's set
+    s.day = { date: r.day.date, ids: ids.filter(id => !old.includes(id)), at: at - ids.slice(0, at).filter(id => old.includes(id)).length, done: !!r.day.done };
+  }
   s.perDay = [5, 10, 15, 20].includes(r.perDay) ? r.perDay : 10;
   s.off = strs(r.off); s.lastBackup = typeof r.lastBackup === "string" ? r.lastBackup : null;
   s.mix = r.mix | 0;
-  for (const [k, v] of Object.entries(obj(r.cases))) if ([0, 1, 2].includes(v)) s.cases[k] = v; // which option you chose in each case
+  for (const [k, v] of Object.entries(obj(r.cases))) if ([0, 1, 2].includes(v)) s.cases[k] = v; // which option you chose
+  for (const [k, v] of Object.entries(obj(r.stories))) if ([0, 1, 2, 3].includes(v)) s.stories[k] = v; // best quiz score
+  for (const [k, v] of Object.entries(obj(r.dilemmas))) if (Array.isArray(v) && [0, 1, 2].includes(v[0]) && [0, 1].includes(v[1])) s.dilemmas[k] = [v[0], v[1]]; // your choice, and whether you stuck with it
   return s;
 }
 let S, damaged = false;
@@ -42,8 +47,7 @@ function save() {
 /* ---------- Helpers ---------- */
 const $ = s => document.querySelector(s);
 const view = $("#view"), sheet = $("#sheet");
-const dayKey = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-const inDays = n => { const d = new Date(); return dayKey(new Date(d.getFullYear(), d.getMonth(), d.getDate() + n)); };
+const daysAgo = n => { const d = new Date(); return dayKey(new Date(d.getFullYear(), d.getMonth(), d.getDate() - n)); };
 const newId = () => "u-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 function h(tag, props = {}, ...kids) { // builds elements as text, so card content can never run as code
   const e = document.createElement(tag);
@@ -58,8 +62,8 @@ function h(tag, props = {}, ...kids) { // builds elements as text, so card conte
   return e;
 }
 const ICONS = {
-  today: "M4 7h12v13H4zM8 7V4h12v13h-4", library: "M5 4v16M10 4v16M15 4l4 16", add: "M12 5v14M5 12h14", more: "M4 7h16M4 12h16M4 17h16",
-  cases: "M12 21v-8M12 13L5 6M12 13l7-7M5 11V6h5M14 6h5v5", keep: "M6 3h12v18l-6-5-6 5z", listen: "M4 9v6h4l5 4V5L8 9zM16.5 8.5a5 5 0 0 1 0 7M19 6a9 9 0 0 1 0 12", stop: "M6 6h12v12H6z"
+  today: "M4 7h12v13H4zM8 7V4h12v13h-4", add: "M12 5v14M5 12h14", more: "M4 7h16M4 12h16M4 17h16",
+  explore: "M12 21v-8M12 13L5 6M12 13l7-7M5 11V6h5M14 6h5v5", heart: "M12 20.5C5 15.5 3 12 3 8.8 3 6 5.2 4 7.7 4 9.5 4 11 4.9 12 6.5 13 4.9 14.5 4 16.3 4 18.8 4 21 6 21 8.8 21 12 19 15.5 12 20.5z", listen: "M4 9v6h4l5 4V5L8 9zM16.5 8.5a5 5 0 0 1 0 7M19 6a9 9 0 0 1 0 12", stop: "M6 6h12v12H6z"
 };
 function icon(name, cls = "") {
   const s = document.createElementNS("http://www.w3.org/2000/svg", "svg"), p = document.createElementNS(s.namespaceURI, "path");
@@ -69,14 +73,20 @@ let toastTimer;
 function toast(msg) { const t = $("#toast"); (sheet.open ? sheet : document.body).append(t); t.textContent = msg; t.classList.add("on"); clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove("on"), 3200); }
 
 const CASES = window.CASES || [];
-const caseCard = c => ({ id: `cases-${c.id}`, topic: "Cases", title: c.title, idea: c.lesson, source: c.source, link: "" });
-const CASE_CARDS = CASES.map(caseCard); // a case's lesson becomes a card only once you keep it, so nothing is given away early
-const allCards = () => [...[...window.STARTER_CARDS, ...CASE_CARDS.filter(c => S.kept[c.id])].map(c => (S.edits[c.id] ? { id: c.id, ...S.edits[c.id] } : c)), ...S.cards].filter(c => !S.hidden[c.id]);
+const KINDS = {
+  stories: { label: "Stories", one: "story", topic: "Stories", items: window.STORIES || [], intro: "Meet the people behind the quotes. About three minutes each, with a quick check you can skip.", card: s => [s.by, s.lesson] },
+  dilemmas: { label: "Dilemmas", one: "dilemma", topic: "Dilemmas", items: window.DILEMMAS || [], intro: "Everyday choices with no clean answer. Pick one, hear the other side, then see if you'd stick with it.", card: d => [d.title, d.question] },
+  cases: { label: "Cases", one: "case", topic: "Cases", items: CASES, intro: "Step into a real business decision. Make your call, then see what happened.", card: c => [c.title, c.lesson] }
+};
+// What you learn in Explore becomes a card only once you save it, so nothing is given away early.
+const EXPLORE_CARDS = Object.entries(KINDS).flatMap(([kind, K]) => K.items.map(x => ({ id: `${kind}-${x.id}`, topic: K.topic, title: K.card(x)[0], idea: K.card(x)[1], source: x.source || "", link: "" })));
+const exploreKind = id => Object.keys(KINDS).find(k => id.startsWith(k + "-"));
+const allCards = () => [...[...window.STARTER_CARDS, ...EXPLORE_CARDS.filter(c => S.kept[c.id])].map(c => (S.edits[c.id] ? { id: c.id, ...S.edits[c.id] } : c)), ...S.cards].filter(c => !S.hidden[c.id]);
 const topics = () => [...new Set([...Object.keys(COLORS), ...allCards().map(c => c.topic)])].filter(t => allCards().some(c => c.topic === t));
 const colorOf = t => COLORS[t] || EXTRA[[...t].reduce((n, ch) => n + ch.codePointAt(0), 0) % EXTRA.length];
 const isQuote = c => c.topic === "Quotes";
 const isLesson = c => c.topic === "Lessons";
-const kindOf = c => (isLesson(c) ? "Lesson" : c.id.startsWith("cases-") ? "From a case" : c.topic);
+const kindOf = c => (isLesson(c) ? "Lesson" : exploreKind(c.id) ? `From a ${KINDS[exploreKind(c.id)].one}` : c.topic);
 const hash = t => [...t].reduce((n, ch) => (n * 31 + ch.codePointAt(0)) >>> 0, 7);
 const QUOTE_COLORS = ["#343B45", "#1F4E79", "#6B2D2A", "#1E5A48", "#4A3A78", "#6A4510"];
 const cardColor = c => (isQuote(c) ? QUOTE_COLORS[hash(c.title) % QUOTE_COLORS.length] : colorOf(c.topic)); // each person keeps one color
@@ -90,7 +100,7 @@ function spread(list, n) { // at most 2 from one person, never back to back when
   while (pool.length) { const i = pool.findIndex(c => c.title !== out.at(-1)?.title); out.push(pool.splice(Math.max(0, i), 1)[0]); }
   return out;
 }
-function pick(n, skip, tipShown = false) {
+function pick(n, skip) { // favorites are never dealt again. They wait in Favorites.
   const pool = allCards().filter(c => !skip.has(c.id) && !S.off.includes(c.topic));
   const mine = pool.filter(c => c.id.startsWith("u-") && !S.seen[c.id] && !S.kept[c.id]); // your imports come first
   const groups = {};
@@ -104,7 +114,7 @@ function pick(n, skip, tipShown = false) {
   // Quotes lead. In 10 cards, 1 is a lesson and 1 is a life tip, plus up to 4 in 10 when you've imported some of your own.
   const imported = mine.filter(c => !isQuote(c)).length;
   const quotes = spread(ready.filter(isQuote), n);
-  let nl = n > 12 ? 2 : 1, nt = tipShown ? 0 : Math.max(1, Math.round(n / 10));
+  let nl = n > 12 ? 2 : 1, nt = Math.max(1, Math.round(n / 10));
   if (n <= 5 && nt && lessons.length && ideas.length) Math.random() < 0.5 ? (nl = 0) : (nt = 0); // short days get one or the other
   nl = Math.min(lessons.length, Math.max(nl, n - quotes.length - ideas.length)); // fill in when other topics are off
   const ni = Math.max(n - nl - quotes.length, Math.min(ideas.length, Math.max(nt, Math.min(imported, Math.round(n * 0.4)))));
@@ -116,28 +126,19 @@ const MIX = 4; // raise this when the daily mix changes, and today's cards get r
 function ensureDay() {
   const today = dayKey();
   if (S.day?.date === today && S.mix === MIX) return;
-  const graded = S.day?.date === today ? S.day.grades : {};
-  const byId = new Map(allCards().map(c => [c.id, c])), isTip = id => !isQuote(byId.get(id)) && !id.startsWith("u-");
-  const due = Object.keys(S.kept).filter(id => byId.has(id) && S.kept[id].due <= today && !graded[id])
-    .sort((a, b) => (S.kept[a].due < S.kept[b].due ? -1 : 1));
-  const tip = due.find(isTip); // at most one kept tip or lesson a day, so quotes stay the main thing
-  const review = due.filter(id => !isTip(id) || id === tip).slice(0, Math.max(2, Math.round(S.perDay * 0.4)));
-  const ids = [...review, ...pick(S.perDay - review.length, new Set(review), review.some(isTip))];
-  S.day = { date: today, ids, review, grades: {}, at: 0, done: false };
+  S.day = { date: today, ids: pick(S.perDay, new Set()), at: 0, done: false };
   S.mix = MIX;
   save();
 }
 function keep(id, on = true) {
-  if (on) S.kept[id] ||= { at: dayKey(), due: inDays(STEPS[0]), step: 0, stashes: [] };
+  if (on) { S.kept[id] ||= { at: dayKey(), stashes: [], note: "" }; if (exploreKind(id)) delete S.hidden[id]; }
   else delete S.kept[id];
   save();
 }
-function grade(id, good) {
-  const k = S.kept[id]; if (!k) return;
-  const before = S.day.grades[id]?.from ?? k.step; // changing your answer re-grades from the same starting point
-  k.step = good ? Math.min(before + 1, STEPS.length - 1) : 0;
-  k.due = inDays(STEPS[k.step]);
-  S.day.grades[id] = { good, from: before }; save();
+function toggle(id) { // the Save button. Returns false if you change your mind.
+  const on = !S.kept[id];
+  if (!on && S.kept[id].note && !confirm("Remove this from Favorites? Your note on it will be deleted too.")) return false;
+  keep(id, on); toast(on ? "Saved to Favorites." : "Removed from Favorites."); return true;
 }
 
 /* ---------- Read aloud ---------- */
@@ -185,15 +186,14 @@ function renderToday() {
   const count = h("span", { className: "count" }), fill = h("i"), deck = h("div", { className: "deck", tabIndex: 0, role: "group", "aria-label": "Today's cards. Swipe, or use the arrow keys." });
   const listenBtn = h("button", { className: "btn", onclick: () => { if (speaking) { stopSpeech(); acts(); } else readFrom(at); } });
   const keepBtn = h("button", { className: "btn main", onclick: () => {
-    const c = cards[at], on = !S.kept[c.id]; keep(c.id, on); acts();
-    toast(on ? "Kept. It'll come back tomorrow." : "Removed from your kept cards.");
+    toggle(cards[at].id); acts();
   } });
   const row = h("div", { className: "acts" }, listenBtn, keepBtn);
   function readFrom(i) { const c = cards[i]; if (!c) return acts(); speak(c, () => { if (tab !== "today" || !deck.isConnected) return; if (i + 1 < cards.length) { go(i + 1); readFrom(i + 1); } else acts(); }); acts(); }
   function acts() {
     const c = cards[at], kept = c && S.kept[c.id];
     listenBtn.replaceChildren(icon(speaking ? "stop" : "listen"), speaking ? "Stop" : "Listen");
-    keepBtn.replaceChildren(icon("keep", "fillable"), kept ? "Kept" : "Keep");
+    keepBtn.replaceChildren(icon("heart", "fillable"), kept ? "Saved" : "Save");
     keepBtn.setAttribute("aria-pressed", !!kept);
     listenBtn.disabled = keepBtn.disabled = !c;
   }
@@ -209,21 +209,14 @@ function renderToday() {
   const end = h("article", { className: "card end" });
   function drawEnd() {
     const kept = cards.filter(c => S.kept[c.id]).length, more = pick(S.perDay, new Set([...D.ids, ...Object.keys(S.kept)]));
+    const left = Object.keys(KINDS).filter(nextUp), next = left[new Date().getDate() % (left.length || 1)]; // a different kind each day
     end.replaceChildren(h("h2", {}, cards.length ? "That's it for today." : "No cards to show."),
-      h("p", { className: "soft" }, cards.length ? `You read ${cards.length} and kept ${kept}. Fresh cards tomorrow.` : "Turn on a topic in More, or add some cards."),
+      h("p", { className: "soft" }, cards.length ? `You read ${cards.length} and saved ${kept}. Fresh cards tomorrow.` : "Turn on a topic in More, or add some cards."),
       more.length ? h("button", { className: "btn", onclick: () => { D.ids.push(...more); D.done = false; D.at = at; save(); renderToday(); } }, `Show ${more.length} more`) : "",
-      nextCase() ? h("button", { className: "btn", onclick: () => show("cases", nextCase().id) }, icon("cases"), "Try a case") : "");
+      next ? h("button", { className: "btn", onclick: () => show("explore", `${next}/${nextUp(next).id}`) }, icon("explore"), `Try a ${KINDS[next].one}`) : "");
   }
   const faces = cards.map((c, i) => {
-    const isReview = D.review.includes(c.id) && S.kept[c.id];
-    const a = h("article", { className: "card", color: cardColor(c), "aria-label": `Card ${i + 1}` });
-    const kind = h("p", { className: "kind" }, isReview ? `${kindOf(c)}, from your keepers` : kindOf(c));
-    if (!isReview) { a.append(kind, ...face(c), sourceLine(c) || ""); return a; }
-    const open = () => {
-      const g = good => h("button", { "aria-pressed": D.grades[c.id]?.good === good, onclick: () => { grade(c.id, good); open(); toast(`Back in ${STEPS[S.kept[c.id].step]} ${STEPS[S.kept[c.id].step] === 1 ? "day" : "days"}.`); } }, good ? "Remembered" : "Forgot");
-      a.replaceChildren(kind, ...face(c), h("div", { className: "grade" }, g(false), g(true)), sourceLine(c) || "");
-    };
-    if (D.grades[c.id]) open(); else a.append(kind, h("h2", {}, c.title), h("p", { className: "idea" }, isQuote(c) ? "What was the quote?" : "What was the idea here?"), h("button", { className: "reveal", onclick: open }, isQuote(c) ? "Show the quote" : "Show the idea"));
+    const a = h("article", { className: "card", color: cardColor(c), "aria-label": `Card ${i + 1}` }, h("p", { className: "kind" }, kindOf(c)), ...face(c), sourceLine(c) || "");
     return a;
   });
   deck.append(...faces, end); drawEnd();
@@ -238,111 +231,193 @@ function renderToday() {
   deck.scrollLeft = pos(at); moved();
 }
 
-/* ---------- Cases: step into a real decision ---------- */
-const nextCase = () => CASES.find(c => !(c.id in S.cases));
-const SCALES = [["b", "Bold", "c", "Careful"], ["l", "Long game", "q", "Quick results"], ["p", "People first", "n", "Numbers first"]];
-function leanings() { // counts how many of your calls leaned each way
-  const picked = CASES.filter(c => c.id in S.cases).map(c => c.options[S.cases[c.id]][2]);
-  return SCALES.map(([a, A, b, B]) => ({ A, B, a: picked.filter(t => t.includes(a)).length, b: picked.filter(t => t.includes(b)).length }));
+/* ---------- Explore: stories, dilemmas and cases ---------- */
+const nextUp = kind => KINDS[kind].items.find(x => !(x.id in S[kind]));
+const SCALES = {
+  cases: [["b", "Bold", "c", "Careful"], ["l", "Long game", "q", "Quick results"], ["p", "People first", "n", "Numbers first"]],
+  dilemmas: [["t", "Truth", "k", "Kindness"], ["l", "Loyalty", "f", "Fairness"], ["m", "Mercy", "r", "Rules"]]
+};
+function leanings(kind) { // counts how many of your choices leaned each way
+  const picked = KINDS[kind].items.filter(x => x.id in S[kind]).map(x => x.options[kind === "cases" ? S.cases[x.id] : S.dilemmas[x.id][0]][2]);
+  return SCALES[kind].map(([a, A, b, B]) => ({ A, B, a: picked.filter(t => t.includes(a)).length, b: picked.filter(t => t.includes(b)).length }));
 }
-function renderCases(id) {
-  if (id) return playCase(CASES.find(c => c.id === id));
-  const done = CASES.filter(c => c.id in S.cases), next = nextCase(), matched = done.filter(c => S.cases[c.id] === c.real).length;
-  const start = c => show("cases", c.id);
-  view.replaceChildren(h("h1", {}, "Cases"),
-    h("p", { className: "soft" }, "Step into a real decision. Make your call, then see what happened. About two minutes each."),
-    next ? h("article", { className: "card next", color: next.color }, h("p", { className: "kind" }, done.length ? "Up next" : "Start here"), h("h2", { className: "headline" }, next.title), h("p", {}, `${next.place}. ${next.kind}.`), h("button", { className: "go", onclick: () => start(next) }, "Start this case"))
-      : h("p", { className: "note" }, `You've finished all ${CASES.length} cases. Open any of them to read it again.`),
-    h("h2", {}, "How you decide"),
-    done.length < 3 ? h("p", { className: "soft" }, `Finish 3 cases to see your patterns. ${done.length} done so far.`)
-      : h("div", { className: "note" }, ...leanings().map(s => h("div", { className: "lean" }, h("p", {}, h("b", {}, s.A), h("span", {}, `${s.a} to ${s.b}`), h("b", {}, s.B)), h("div", { className: "split", "aria-hidden": "true" }, h("i", { style: `flex:${s.a}` }), h("i", { style: `flex:${s.b}` })))),
-        h("p", { className: "soft" }, `From ${done.length} cases. You made the same call as the real person in ${matched}. These are patterns, not grades.`)),
-    h("h2", {}, `All cases, ${done.length} of ${CASES.length} done`),
-    h("ul", { className: "list" }, CASES.map(c => h("li", {}, h("button", { className: "row", color: c.color, onclick: () => start(c) }, h("i"), h("b", {}, c.title), h("span", {}, `${c.kind}, ${c.place}${c.id in S.cases ? ". Done" : ""}`))))));
+let section = "stories";
+function renderExplore(arg = section) { // "cases" opens a section, "cases/ford" opens one item
+  const [kind, id] = arg.split("/"), K = KINDS[kind], item = id && K.items.find(x => x.id === id);
+  section = kind;
+  if (item) return PLAY[kind](item);
+  const done = K.items.filter(x => x.id in S[kind]), next = nextUp(kind), start = x => show("explore", `${kind}/${x.id}`);
+  const about = x => (kind === "stories" ? `${x.by}. ${x.place}` : kind === "dilemmas" ? x.area : `${x.kind}, ${x.place}`);
+  view.replaceChildren(h("h1", {}, "Explore"),
+    h("div", { className: "chips", role: "group", "aria-label": "Sections" }, Object.entries(KINDS).map(([k, v]) => h("button", { className: "chip", "aria-pressed": k === kind, onclick: () => show("explore", k) }, v.label))),
+    h("p", { className: "soft intro" }, K.intro),
+    next ? h("article", { className: "card next", color: next.color }, h("p", { className: "kind" }, done.length ? "Up next" : "Start here"), h("h2", { className: "headline" }, next.title), h("p", {}, about(next)), h("button", { className: "go", onclick: () => start(next) }, `Start this ${K.one}`))
+      : h("p", { className: "note" }, `You've finished all ${K.items.length}. Open any of them to read it again.`),
+    ...(SCALES[kind] ? [h("h2", {}, kind === "cases" ? "How you decide" : "What you lean on"),
+      done.length < 3 ? h("p", { className: "soft" }, `Finish 3 ${kind} to see your patterns. ${done.length} done so far.`)
+        : h("div", { className: "note" }, ...leanings(kind).map(s => h("div", { className: "lean" }, h("p", {}, h("b", {}, s.A), h("span", {}, `${s.a} to ${s.b}`), h("b", {}, s.B)), h("div", { className: "split", "aria-hidden": "true" }, h("i", { style: `flex:${s.a}` }), h("i", { style: `flex:${s.b}` })))),
+          h("p", { className: "soft" }, `From ${done.length} ${kind}. ${kind === "cases" ? `You made the same call as the real person in ${done.filter(x => S.cases[x.id] === x.real).length}.` : `You changed your mind in ${done.filter(x => !S.dilemmas[x.id][1]).length} when the facts changed.`} These are patterns, not grades.`))] : []),
+    h("h2", {}, `All ${kind}, ${done.length} of ${K.items.length} done`),
+    h("ul", { className: "list" }, K.items.map(x => h("li", {}, h("button", { className: "row", color: x.color, onclick: () => start(x) }, h("i"), h("b", {}, x.title), h("span", {}, `${about(x)}${x.id in S[kind] ? ". Done" : ""}`))))));
 }
-function playCase(c) {
+// Walks through an item one screen at a time. Each step: { kind, title, body, main } where main is the blue button's label ("" for none).
+function play(kind, item, steps, step) {
   view.className = "play";
-  const STEPS_IN = ["The situation", "The idea", "The numbers", "Your call", "What happened", "The lesson"], last = STEPS_IN.length - 1;
-  let step = c.id in S.cases ? last : 0;
+  const last = steps.length - 1, cardId = `${kind}-${item.id}`;
   function draw(focus) {
     stopSpeech();
-    const cardId = `cases-${c.id}`, following = nextCase(), mine = c.options[S.cases[c.id]], head = h("h2", { className: "headline", tabIndex: -1 }, [c.title, c.idea[0], "What you know", c.ask, mine && (S.cases[c.id] === c.real ? "You made the same call" : "They went another way"), "What to take with you"][step]);
-    const body = [
-      () => [h("p", { className: "idea lesson" }, c.situation)],
-      () => [h("p", { className: "idea lesson" }, c.idea[1])],
-      () => [h("dl", { className: "facts" }, c.facts.map(([k, v]) => h("div", {}, h("dt", {}, k), h("dd", {}, v))))],
-      () => [h("div", { className: "choices" }, [0, 1, 2].map(n => (n + c.real + 3 - [1, 0, 2][CASES.indexOf(c) % 3]) % 3).map(i => [...c.options[i].slice(0, 2), i]).map(([label, why, i]) => h("button", { "aria-pressed": S.cases[c.id] === i, onclick: () => { S.cases[c.id] = i; save(); step = 4; draw(true); } }, h("b", {}, label), h("span", {}, why))))],
-      () => [h("p", { className: "idea lesson" }, h("b", {}, `You chose: ${mine[0]}. `), mine[3]), h("p", { className: "idea lesson" }, h("b", {}, "What happened: "), c.happened)],
-      () => [h("p", { className: "takeaway" }, c.lesson), following ? h("button", { className: "go", onclick: () => show("cases", following.id) }, "Next case") : "", h("p", { className: "src" }, `Source: ${c.source}`)]
-    ][step]();
-    const card = h("article", { className: "card", color: c.color }, h("p", { className: "kind" }, step ? STEPS_IN[step] : `${STEPS_IN[0]}: ${c.place}`), head, ...body);
-    const listen = h("button", { className: "btn", onclick: () => { if (speaking) { stopSpeech(); label(); } else { speak({ id: "", topic: "", title: head.textContent, idea: body.filter(Boolean).flatMap(e => [...(e.matches(".facts, .choices") ? e.children : [e])]).filter(e => e && !e.matches(".go")).map(e => [...e.children].length > 1 ? [...e.children].map(x => x.textContent).join(". ") : e.textContent).join(" ") }, label); label(); } } });
+    const now = steps[step](), head = h("h2", { className: "headline", tabIndex: -1 }, now.title), body = now.body.filter(Boolean), following = nextUp(kind);
+    if (step === last) body.push(following ? h("button", { className: "go", onclick: () => show("explore", `${kind}/${following.id}`) }, `Next ${KINDS[kind].one}`) : "", item.source ? h("p", { className: "src" }, `Source: ${item.source}`) : "");
+    const card = h("article", { className: "card", color: item.color }, h("p", { className: "kind" }, now.kind), head, ...body);
+    const text = () => body.filter(e => e && !e.matches(".go")).flatMap(e => (e.matches(".facts, .choices") ? [...e.children] : [e])).map(e => (e.children.length > 1 ? [...e.children].map(x => x.textContent).join(". ") : e.textContent)).join(" ");
+    const listen = h("button", { className: "btn", onclick: () => { if (speaking) stopSpeech(); else speak({ id: "", topic: "", title: now.title, idea: text() }, label); label(); } });
     const label = () => listen.replaceChildren(icon(speaking ? "stop" : "listen"), speaking ? "Stop" : "Listen"); label();
-    const go = d => () => { step += d; draw(true); };
-    const main = step < last && step !== 3 ? h("button", { className: "btn main", onclick: go(1) }, step === 2 ? "Your call" : "Next")
-      : step === last ? h("button", { className: "btn main", "aria-pressed": !!S.kept[cardId], onclick: () => { const on = !S.kept[cardId]; if (on) delete S.hidden[cardId]; keep(cardId, on); draw(); toast(on ? "Lesson kept. It'll come back tomorrow." : "Removed from your kept cards."); } }, icon("keep", "fillable"), S.kept[cardId] ? "Kept" : "Keep") : "";
-    view.replaceChildren(h("header", { className: "top" }, h("button", { className: "back", onclick: () => show("cases") }, "All cases"), h("span", { className: "count" }, `${step + 1} of ${STEPS_IN.length}`)),
-      h("div", { className: "bar" }, h("i", { style: `transform:scaleX(${(step + 1) / STEPS_IN.length})` })), card,
-      h("div", { className: "acts" }, step ? h("button", { className: "btn", onclick: go(-1) }, "Back") : "", listen, main));
+    const main = step === last ? h("button", { className: "btn main", "aria-pressed": !!S.kept[cardId], onclick: () => { if (toggle(cardId)) draw(); } }, icon("heart", "fillable"), S.kept[cardId] ? "Saved" : "Save")
+      : now.main ? h("button", { className: "btn main", onclick: () => go(1) }, now.main) : "";
+    view.replaceChildren(h("header", { className: "top" }, h("button", { className: "back", onclick: () => show("explore", kind) }, `All ${kind}`), h("span", { className: "count" }, `${step + 1} of ${steps.length}`)),
+      h("div", { className: "bar" }, h("i", { style: `transform:scaleX(${(step + 1) / steps.length})` })), card,
+      h("div", { className: "acts" }, step ? h("button", { className: "btn", onclick: () => go(-1) }, "Back") : "", listen, main));
     if (focus) head.focus({ preventScroll: true });
   }
+  const go = d => { step += d; draw(true); };
+  play.go = go; play.draw = draw; play.toEnd = () => { step = last; draw(true); };
+  if (step < 0) step = last;
   draw();
 }
+const para = (text, lead) => h("p", { className: "idea lesson" }, lead ? h("b", {}, lead + " ") : "", text);
+const choices = (options, chosen, pickOne) => h("div", { className: "choices" }, options.map(([label, why, i]) => h("button", { "aria-pressed": chosen === i, onclick: () => pickOne(i) }, h("b", {}, label), why ? h("span", {}, why) : "")));
+const inOrder = options => options.map((o, i) => [o[0], o[1], i]);
+const PLAY = {
+  cases(c) {
+    const mine = () => c.options[S.cases[c.id]], shift = c.real + 3 - [1, 0, 2][CASES.indexOf(c) % 3]; // mixes the order, so the real choice isn't always last
+    play("cases", c, [
+      () => ({ kind: `The situation: ${c.place}`, title: c.title, body: [para(c.situation)], main: "Next" }),
+      () => ({ kind: "The idea", title: c.idea[0], body: [para(c.idea[1])], main: "Next" }),
+      () => ({ kind: "The numbers", title: "What you know", body: [h("dl", { className: "facts" }, c.facts.map(([k, v]) => h("div", {}, h("dt", {}, k), h("dd", {}, v))))], main: "Your call" }),
+      () => ({ kind: "Your call", title: c.ask, body: [choices([0, 1, 2].map(n => (n + shift) % 3).map(i => inOrder(c.options)[i]), S.cases[c.id], i => { S.cases[c.id] = i; save(); play.go(1); })] }),
+      () => ({ kind: "What happened", title: S.cases[c.id] === c.real ? "You made the same call" : "They went another way", body: [para(mine()[3], `You chose: ${mine()[0]}.`), para(c.happened, "What happened:")], main: "Next" }),
+      () => ({ kind: "The lesson", title: "What to take with you", body: [h("p", { className: "takeaway" }, c.lesson)] })
+    ], c.id in S.cases ? -1 : 0);
+  },
+  stories(s) {
+    let guess; const answers = [], quotes = allCards().filter(c => isQuote(c) && c.title === s.by).map(c => c.id);
+    const quizStep = (q, n) => () => {
+      const a = answers[n], done = a !== undefined;
+      return { kind: `Quick check, ${n + 1} of ${s.quiz.length}`, title: q[0], main: done ? "Next" : "Skip", body: [
+        h("div", { className: "choices" }, q[1].map((label, i) => h("button", { className: done && i === q[2] ? "right" : "", disabled: done, "aria-pressed": a === i, onclick: () => { answers[n] = i; play.draw(true); } }, h("b", {}, label), done && i === q[2] ? h("span", {}, "Correct answer") : done && a === i ? h("span", {}, "Your answer") : ""))),
+        done ? h("p", { className: "idea lesson after", role: "status" }, h("b", {}, a === q[2] ? "That's right. " : "Not quite. "), q[3]) : ""] };
+    };
+    play("stories", s, [
+      () => ({ kind: `${s.by}: ${s.place}`, title: s.open[0], body: [para(s.open[1])], main: "Next" }),
+      () => ({ kind: "Step into it", title: s.ask, body: [choices(inOrder(s.options), guess, i => { guess = i; play.go(1); })], main: "Skip" }),
+      () => ({ kind: guess === undefined ? "What happened" : guess === s.real ? "You'd have done the same" : "It went another way", title: s.did[0], body: [para(s.did[1])], main: "Next" }),
+      () => ({ kind: "What came next", title: s.close[0], body: [para(s.close[1])], main: "Next" }),
+      ...s.quiz.map(quizStep),
+      () => {
+        const right = s.quiz.filter((q, n) => answers[n] === q[2]).length, tried = answers.filter(a => a !== undefined).length;
+        S.stories[s.id] = Math.max(S.stories[s.id] || 0, right); save();
+        return { kind: tried ? `The lesson. You got ${right} of ${tried}.` : "The lesson", title: `What ${s.by} leaves you`, body: [h("p", { className: "takeaway" }, s.lesson),
+          quotes.length ? h("button", { className: "go", onclick: () => reflect(s.by, quotes, () => show("explore", `stories/${s.id}`)) }, `Read ${quotes.length} quotes`) : ""] };
+      }
+    ], s.id in S.stories ? -1 : 0);
+  },
+  dilemmas(d) {
+    let pickd = S.dilemmas[d.id]?.[0], stayed = S.dilemmas[d.id]?.[1];
+    const settle = v => { stayed = v; S.dilemmas[d.id] = [pickd, v]; save(); play.go(1); };
+    play("dilemmas", d, [
+      () => ({ kind: d.area, title: d.title, body: [para(d.situation)], main: "Your call" }),
+      () => ({ kind: "No perfect answer", title: d.ask, body: [choices(inOrder(d.options), pickd, i => { pickd = i; play.go(1); })] }),
+      () => ({ kind: "The other side", title: "The best case against it", body: [para(d.options[pickd][0].replace(/[."]*$/, m => (m.includes('"') ? '"' : "")), "You chose:"), para(d.options[pickd][3])], main: "Next" }),
+      () => ({ kind: "One more fact", title: "Would you still do it?", body: [para(d.twist), choices([["Yes, same choice", "", 1], ["No, I'd change it", "", 0]], stayed, settle)] }),
+      () => ({ kind: "Think it over", title: stayed ? "You held your ground" : "You changed your mind", body: [h("p", { className: "soften" }, stayed ? "The new fact didn't move you. That tells you what mattered most here." : "One fact was enough to move you. That tells you what mattered most here."), h("p", { className: "takeaway" }, d.question)] })
+    ], d.id in S.dilemmas ? -1 : 0);
+  }
+};
 
-/* ---------- Library ---------- */
+/* ---------- Favorites ---------- */
 const lib = { q: "", scope: "kept", topic: "" };
-function renderLibrary() {
-  const list = h("ul", { className: "list" }), info = h("p", { className: "soft", role: "status" });
-  const scopes = h("div", { className: "chips", role: "group", "aria-label": "Stashes" }), tops = h("div", { className: "chips", role: "group", "aria-label": "Topics" });
-  const chip = (label, on, fn) => h("button", { className: "chip", "aria-pressed": on, onclick: fn }, label);
+function renderFavorites() {
+  const list = h("ul", { className: "list" }), info = h("p", { className: "soft", role: "status" }), go = h("button", { className: "btn main wide" });
+  const folders = h("div", { className: "chips", role: "group", "aria-label": "Folders" }), tops = h("div", { className: "chips", role: "group", "aria-label": "Types" });
+  const every = h("button", { className: "btn wide", onclick: () => { lib.scope = lib.scope === "all" ? "kept" : "all"; lib.topic = ""; draw(); view.scrollTop = 0; } });
+  const title = h("h1", {}), chip = (label, on, fn) => h("button", { className: "chip", "aria-pressed": on, onclick: fn }, label);
   function draw() {
-    if (lib.scope.startsWith("#") && !S.stashes.includes(lib.scope.slice(1))) lib.scope = "kept";
-    scopes.replaceChildren(...[["kept", "All kept"], ...S.stashes.map(s => ["#" + s, s]), ["all", "Every card"]].map(([v, l]) => chip(l, lib.scope === v, () => { lib.scope = v; draw(); })));
-    if (lib.topic && !topics().includes(lib.topic)) lib.topic = "";
-    tops.replaceChildren(...topics().map(t => chip(t, lib.topic === t, () => { lib.topic = lib.topic === t ? "" : t; draw(); })));
+    if (lib.scope[0] === "#" && !S.stashes.includes(lib.scope.slice(1))) lib.scope = "kept";
+    const all = lib.scope === "all", cards = allCards(), inScope = cards.filter(c => all || (S.kept[c.id] && (lib.scope === "kept" || S.kept[c.id].stashes.includes(lib.scope.slice(1)))));
+    title.textContent = all ? "Every card" : "Favorites"; every.textContent = all ? "Back to Favorites" : "Browse every card";
+    folders.hidden = all || !S.stashes.length;
+    folders.replaceChildren(...[["kept", "All folders"], ...S.stashes.map(s => ["#" + s, s])].map(([v, l]) => chip(l, lib.scope === v, () => { lib.scope = v; draw(); })));
+    const types = topics().filter(t => inScope.some(c => c.topic === t));
+    if (lib.topic && !types.includes(lib.topic)) lib.topic = "";
+    tops.hidden = types.length < 2;
+    tops.replaceChildren(chip("All", !lib.topic, () => { lib.topic = ""; draw(); }), ...types.map(t => chip(t, lib.topic === t, () => { lib.topic = t; draw(); })));
     const words = lib.q.toLowerCase().split(/\s+/).filter(Boolean);
-    const found = allCards().filter(c => {
-      const k = S.kept[c.id];
-      if (lib.scope === "kept" && !k) return false;
-      if (lib.scope[0] === "#" && !k?.stashes.includes(lib.scope.slice(1))) return false;
+    const found = inScope.filter(c => {
       if (lib.topic && c.topic !== lib.topic) return false;
-      const text = `${c.title} ${c.idea} ${c.source} ${c.topic}`.toLowerCase();
+      const text = `${c.title} ${c.idea} ${c.source} ${c.topic} ${S.kept[c.id]?.note || ""}`.toLowerCase();
       return words.every(w => text.includes(w));
     }).sort((a, b) => (S.kept[b.id]?.at || "").localeCompare(S.kept[a.id]?.at || "") || isQuote(b) - isQuote(a) || isLesson(b) - isLesson(a));
-    const filtered = words.length || lib.topic;
     info.textContent = found.length ? `${found.length} ${found.length === 1 ? "card" : "cards"}`
-      : filtered ? "No matches. Try fewer words, or look in Every card."
-      : lib.scope === "kept" ? "Nothing kept yet. Tap Keep on a card in Today and it'll show up here."
-      : "This stash is empty. Open a kept card to add it here.";
-    list.replaceChildren(...found.map(c => h("li", {}, h("button", { className: "row", color: cardColor(c), onclick: () => openCard(c.id, draw) }, h("i"), h("b", {}, isQuote(c) ? c.idea : c.title), h("span", {}, [isQuote(c) ? c.title : c.topic, ...(S.kept[c.id]?.stashes || [])].join(", "))))));
+      : words.length ? "No matches. Try fewer words, or browse every card."
+      : lib.scope === "kept" ? "Nothing saved yet. Tap Save on any card and it'll wait for you here."
+      : "This folder is empty. Open a favorite to add it here.";
+    go.hidden = all || !found.length; go.replaceChildren(icon("heart", "fillable"), found.length === 1 ? "Reflect on this card" : `Reflect on these ${found.length}`);
+    go.onclick = () => reflect(lib.scope[0] === "#" ? lib.scope.slice(1) : "Favorites", found.map(c => c.id), () => show("favorites"));
+    list.replaceChildren(...found.map(c => h("li", {}, h("button", { className: "row", color: cardColor(c), onclick: () => openCard(c.id, draw) }, h("i"), h("b", {}, isQuote(c) ? c.idea : c.title), h("span", {}, [isQuote(c) ? c.title : c.topic, ...(S.kept[c.id]?.stashes || []), S.kept[c.id]?.note && "Has a note"].filter(Boolean).join(", "))))));
   }
-  const search = h("input", { className: "search", type: "search", placeholder: "Search your cards", "aria-label": "Search your cards", value: lib.q, oninput: e => { lib.q = e.target.value; draw(); } });
-  view.replaceChildren(h("h1", {}, "Library"), search, scopes, tops, h("div", { className: "wide" }, info), list); draw();
+  const search = h("input", { className: "search", type: "search", placeholder: "Search", "aria-label": "Search your cards", value: lib.q, oninput: e => { lib.q = e.target.value; draw(); } });
+  view.replaceChildren(title, go, search, tops, folders, h("div", { className: "wide" }, info), list, every); draw();
+}
+// Reads a set of cards one at a time, at your own pace.
+function reflect(name, ids, leave) {
+  view.className = "play"; let at = 0;
+  function draw(focus) {
+    stopSpeech();
+    const byId = new Map(allCards().map(c => [c.id, c])), cards = ids.map(id => byId.get(id)).filter(Boolean);
+    if (!cards.length) return leave();
+    at = Math.max(0, Math.min(at, cards.length - 1));
+    const c = cards[at], k = S.kept[c.id], step = d => () => { at += d; draw(true); };
+    const listen = h("button", { className: "btn", onclick: () => { if (speaking) stopSpeech(); else speak(c, label); label(); } });
+    const label = () => listen.replaceChildren(icon(speaking ? "stop" : "listen"), speaking ? "Stop" : "Listen"); label();
+    const card = h("article", { className: "card", color: cardColor(c), tabIndex: -1, "aria-label": `Card ${at + 1} of ${cards.length}` }, h("p", { className: "kind" }, kindOf(c)), ...face(c),
+      k?.note ? h("div", { className: "mine" }, h("b", {}, "Your note"), h("p", {}, k.note)) : "",
+      h("div", { className: "mini" }, k ? h("button", { className: "simplify", onclick: () => openCard(c.id, draw, true) }, k.note ? "Edit note" : "Add a note")
+        : h("button", { className: "simplify", onclick: () => { toggle(c.id); draw(); } }, "Save to Favorites")),
+      sourceLine(c) || "");
+    view.replaceChildren(h("header", { className: "top" }, h("button", { className: "back", onclick: leave }, "Done"), h("b", {}, name), h("span", { className: "count" }, `${at + 1} of ${cards.length}`)),
+      h("div", { className: "bar" }, h("i", { style: `transform:scaleX(${(at + 1) / cards.length})` })), card,
+      h("div", { className: "acts" }, at ? h("button", { className: "btn", onclick: step(-1) }, "Back") : "", listen, at < cards.length - 1 ? h("button", { className: "btn main", onclick: step(1) }, "Next") : h("button", { className: "btn main", onclick: leave }, "Done")));
+    if (focus === true) card.focus({ preventScroll: true });
+  }
+  draw(); view.scrollTop = 0;
 }
 function openSheet(...kids) { sheet.replaceChildren(h("div", { className: "in" }, ...kids)); if (!sheet.open) sheet.showModal(); sheet.scrollTop = 0; }
 const closeBtn = () => h("button", { className: "btn", onclick: () => sheet.close() }, "Close");
 sheet.addEventListener("click", e => { if (e.target === sheet) sheet.close(); });
 sheet.addEventListener("close", () => { stopSpeech(); document.body.append($("#toast")); });
 
-function openCard(id, changed) {
+function openCard(id, changed, writing) {
   const c = allCards().find(x => x.id === id); if (!c) return sheet.close();
   const again = () => { changed(); openCard(id, changed); };
+  const note = h("textarea", { value: S.kept[id]?.note || "", maxLength: 2000, placeholder: "What does this mean to you?", oninput: e => { if (!S.kept[id]) return; S.kept[id].note = e.target.value.trim() ? e.target.value : ""; save(); }, onchange: () => changed() });
   const k = S.kept[id];
   const listen = h("button", { className: "btn", onclick: () => { if (speaking) stopSpeech(); else speak(c, label); label(); } });
   const label = () => listen.replaceChildren(icon(speaking ? "stop" : "listen"), speaking ? "Stop" : "Listen"); label();
-  openSheet(h("div", { className: "head" }, h("b", {}, k ? "Kept" : "Not kept"), closeBtn()),
+  openSheet(h("div", { className: "head" }, h("b", {}, k ? "In your Favorites" : "Not saved"), closeBtn()),
     h("article", { className: "card", color: cardColor(c) }, h("p", { className: "kind" }, kindOf(c)), ...face(c), sourceLine(c)),
-    h("div", { className: "acts" }, listen, h("button", { className: "btn main", "aria-pressed": !!k, onclick: () => { keep(id, !k); again(); } }, icon("keep", "fillable"), k ? "Kept" : "Keep")),
-    h("h2", {}, "Stashes"),
+    h("div", { className: "acts" }, listen, h("button", { className: "btn main", "aria-pressed": !!k, onclick: () => { if (toggle(id)) again(); } }, icon("heart", "fillable"), k ? "Saved" : "Save")),
+    k ? h("label", { className: "field" }, "Your note", note) : "",
+    h("h2", {}, "Folders"),
     h("div", { className: "chips wrap" }, S.stashes.map(s => h("button", { className: "chip", "aria-pressed": !!k?.stashes.includes(s), onclick: () => {
       keep(id); const st = S.kept[id].stashes, i = st.indexOf(s); i < 0 ? st.push(s) : st.splice(i, 1); save(); again(); } }, s)),
-      h("button", { className: "chip", onclick: () => { const s = prompt("Name the new stash")?.trim(); if (!s) return; if (!S.stashes.includes(s)) S.stashes.push(s); keep(id); if (!S.kept[id].stashes.includes(s)) S.kept[id].stashes.push(s); save(); again(); } }, "+ New stash")),
+      h("button", { className: "chip", onclick: () => { const s = prompt("Name the new folder")?.trim(); if (!s || s === "Favorites") return; if (!S.stashes.includes(s)) S.stashes.push(s); keep(id); if (!S.kept[id].stashes.includes(s)) S.kept[id].stashes.push(s); save(); again(); } }, "+ New folder")),
     h("button", { className: "btn wide", onclick: () => { sheet.close(); show("add", c); } }, "Edit card"),
     h("button", { className: "btn bad wide", onclick: () => {
       if (!confirm(`Delete "${c.title}"? You can't undo this.`)) return;
       if (id.startsWith("u-")) S.cards = S.cards.filter(x => x.id !== id); else S.hidden[id] = true;
       delete S.kept[id]; delete S.edits[id]; delete S.seen[id]; save(); sheet.close(); changed(); toast("Card deleted.");
     } }, "Delete card"));
+  if (writing) note.focus();
 }
 
 /* ---------- Add, edit and import ---------- */
@@ -377,13 +452,13 @@ function renderAdd(edit) {
     if (edit) { const i = S.cards.findIndex(x => x.id === edit.id); if (i >= 0) S.cards[i] = { id: edit.id, ...c }; else S.edits[edit.id] = c; }
     else { const id = newId(); S.cards.push({ id, ...c }); keep(id); }
     if (!save()) return;
-    toast(edit ? "Changes saved." : "Card kept in your library."); lib.scope = "kept"; show(edit ? "library" : "add");
+    toast(edit ? "Changes saved." : "Saved to Favorites."); lib.scope = "kept"; show(edit ? "favorites" : "add");
   } },
     input("Title", "title", { maxLength: 120, required: true }), input("The idea", "idea", { maxLength: 1500, required: true }),
     input("Topic", "topic", { maxLength: 40, list: "topics", placeholder: "Habits, Money, Cooking" }), h("datalist", { id: "topics" }, topics().map(t => h("option", { value: t }))),
     input("Where it came from", "source", { maxLength: 200, placeholder: "Book, person or article" }), input("Link", "link", { inputMode: "url", autocapitalize: "none" }),
     h("button", { className: "btn main wide", type: "submit" }, edit ? "Save changes" : "Save card"));
-  if (edit) return view.replaceChildren(h("h1", {}, "Edit card"), form, h("button", { className: "btn wide", onclick: () => show("library") }, "Cancel"));
+  if (edit) return view.replaceChildren(h("h1", {}, "Edit card"), form, h("button", { className: "btn wide", onclick: () => show("favorites") }, "Cancel"));
   const paste = h("textarea", { "aria-label": "Paste Claude's reply", placeholder: "Paste Claude's reply here", autocapitalize: "none", spellcheck: false });
   view.replaceChildren(h("h1", {}, "Add cards"),
     h("section", { className: "note" }, h("b", {}, "Turn a book or article into cards"),
@@ -417,12 +492,12 @@ async function restore(file) {
     const raw = JSON.parse(await file.text());
     if (raw?.app !== "keepers") throw 0;
     const next = normalize(raw);
-    if (!confirm(`Replace everything on this phone with this backup? It has ${Object.keys(next.kept).length} kept cards and ${next.cards.length} of your own. This phone has ${Object.keys(S.kept).length} kept and ${S.cards.length} of your own.`)) return;
+    if (!confirm(`Replace everything on this phone with this backup? It has ${Object.keys(next.kept).length} favorites and ${next.cards.length} of your own. This phone has ${Object.keys(S.kept).length} favorites and ${S.cards.length} of your own.`)) return;
     const old = S; S = next; if (!save()) { S = old; return; }
     renderMore(); toast("Backup restored.");
   } catch { toast("That isn't a Keepers backup file."); }
 }
-const APP_VERSION = 14; // keep in step with VERSION in sw.js
+const APP_VERSION = 15; // keep in step with VERSION in sw.js
 async function checkForUpdate() {
   toast("Checking...");
   try {
@@ -448,28 +523,28 @@ function renderMore() {
     h("h2", {}, "Daily cards"),
     h("label", { className: "setting" }, "Cards per day", h("select", { onchange: e => { S.perDay = +e.target.value; save(); toast("Starts with tomorrow's cards."); } }, [5, 10, 15, 20].map(n => h("option", { value: n, selected: n === S.perDay }, String(n))))),
     h("h2", {}, "Topics in Today"), h("p", { className: "soft" }, "Changes start with tomorrow's cards."),
-    ...topics().filter(t => allCards().some(c => c.topic === t && !c.id.startsWith("cases-"))).map(t => h("label", { className: "setting" }, t, h("input", { type: "checkbox", checked: !S.off.includes(t), onchange: e => { S.off = S.off.filter(x => x !== t); if (!e.target.checked) S.off.push(t); save(); } }))),
-    h("h2", {}, "Stashes"),
-    ...S.stashes.map(s => h("div", { className: "setting" }, s, h("button", { className: "btn bad", "aria-label": `Delete stash ${s}`, onclick: () => {
-      if (!confirm(`Delete the stash "${s}"? The cards in it stay in your library.`)) return;
+    ...topics().filter(t => allCards().some(c => c.topic === t && !exploreKind(c.id))).map(t => h("label", { className: "setting" }, t, h("input", { type: "checkbox", checked: !S.off.includes(t), onchange: e => { S.off = S.off.filter(x => x !== t); if (!e.target.checked) S.off.push(t); save(); } }))),
+    h("h2", {}, "Folders in Favorites"),
+    ...S.stashes.map(s => h("div", { className: "setting" }, s, h("button", { className: "btn bad", "aria-label": `Delete folder ${s}`, onclick: () => {
+      if (!confirm(`Delete the folder "${s}"? The cards in it stay in your Favorites.`)) return;
       S.stashes = S.stashes.filter(x => x !== s); for (const k of Object.values(S.kept)) k.stashes = k.stashes.filter(x => x !== s); save(); renderMore(); } }, "Delete"))),
-    S.stashes.length ? "" : h("p", { className: "soft" }, "No stashes. Open a card in Library to make one."),
+    S.stashes.length ? "" : h("p", { className: "soft" }, "No folders yet. Open a favorite to make one."),
     h("h2", {}, "App"), offline,
-    h("p", { className: "soft" }, `Version ${APP_VERSION}, ${allCards().filter(isQuote).length} quotes, ${allCards().filter(isLesson).length} lessons, ${CASES.length} cases`),
+    h("p", { className: "soft" }, `Version ${APP_VERSION}, ${allCards().filter(isQuote).length} quotes, ${allCards().filter(isLesson).length} lessons, ${KINDS.stories.items.length} stories, ${KINDS.dilemmas.items.length} dilemmas, ${CASES.length} cases`),
     h("button", { className: "btn wide", onclick: checkForUpdate }, "Check for updates"));
 }
 
 /* ---------- Navigation and startup ---------- */
-const TABS = [["today", "Today"], ["cases", "Cases"], ["library", "Library"], ["add", "Add"], ["more", "More"]];
+const TABS = [["today", "Today"], ["explore", "Explore"], ["favorites", "Favorites"], ["add", "Add"], ["more", "More"]];
 function show(name, arg) {
   stopSpeech(); tab = name; view.className = name;
-  $("#tabs").replaceChildren(...TABS.map(([id, label]) => h("button", { "aria-current": id === name ? "page" : null, onclick: () => show(id) }, icon(id), label)));
-  ({ today: renderToday, cases: () => renderCases(arg), library: renderLibrary, add: () => renderAdd(arg), more: renderMore })[name]();
+  $("#tabs").replaceChildren(...TABS.map(([id, label]) => h("button", { "aria-current": id === name ? "page" : null, onclick: () => show(id) }, icon(id === "favorites" ? "heart" : id), label)));
+  ({ today: renderToday, explore: () => renderExplore(arg), favorites: renderFavorites, add: () => renderAdd(arg), more: renderMore })[name]();
   view.scrollTop = 0;
 }
 show("today");
 if (damaged) toast("Your saved cards couldn't be read. Restore a backup from More.");
-else if (Object.keys(S.kept).length >= 10 && (!S.lastBackup || S.lastBackup < inDays(-30))) toast("Time for a backup. It's under More.");
+else if (Object.keys(S.kept).length >= 10 && (!S.lastBackup || S.lastBackup < daysAgo(30))) toast("Time for a backup. It's under More.");
 document.addEventListener("visibilitychange", () => { if (document.hidden) return;
   if (tab === "today" && S.day?.date !== dayKey()) show("today");
   navigator.serviceWorker?.getRegistration().then(reg => reg?.update()).catch(() => {}); // iPhones resume apps without reloading, so check here too

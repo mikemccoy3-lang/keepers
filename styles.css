@@ -55,6 +55,7 @@ svg{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:2;stroke-l
 .play .card .lesson{margin-bottom:14px}
 .takeaway{font-size:24px;line-height:1.32;font-weight:700;margin:4px 0}
 .play .go{margin-bottom:20px;flex:none}
+.play .go+.go{margin-top:-8px}
 .play .btn.main{white-space:nowrap}
 .back{border:0;background:none;color:var(--accent);font-weight:700;min-height:44px;padding:0}
 .play .top{align-items:center}
@@ -66,6 +67,16 @@ svg{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:2;stroke-l
 .choices button{text-align:left;border:0;border-radius:14px;background:#fff;color:#14171A;padding:14px 16px;display:grid;gap:2px}
 .choices span{font-size:16px;line-height:1.35}
 .choices button[aria-pressed=true]{box-shadow:0 0 0 4px #14171A,0 0 0 6px #fff}
+.choices button.right{box-shadow:0 0 0 4px #1E6B45,0 0 0 6px #fff}
+.choices button:disabled{color:#14171A;opacity:1}
+.after{margin-top:18px}
+.lesson+.choices{margin-top:4px}
+.soften{font-size:18px;margin-bottom:14px}
+.intro{margin-top:14px}
+.mine{border-left:4px solid #fff;padding-left:14px;margin-bottom:18px}
+.mine p{white-space:pre-wrap;overflow-wrap:anywhere}
+.mini{margin-bottom:20px}
+[hidden]{display:none!important}
 .next{margin-top:16px;flex:none}
 .card.next h2.headline{margin-top:0}
 .go{min-height:52px;margin-top:18px;border:0;border-radius:14px;background:#fff;color:#14171A;font-weight:700}

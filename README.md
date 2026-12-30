@@ -1,6 +1,6 @@
 # Keepers
 
-A small daily idea-card app for the iPhone Home Screen. Ten cards a day, keep the good ones, and they come back for review.
+A small daily idea-card app for the iPhone Home Screen. Ten cards a day, and a Favorites folder for the ones worth going back to.
 
 Plain HTML, CSS and JavaScript. No accounts, no tracking. Saved cards stay on the device.
 
