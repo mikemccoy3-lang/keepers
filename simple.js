@@ -429,5 +429,6 @@ window.SIMPLE = {
   "quotes-427": "The more you've been given, the more you owe.",
   "quotes-428": "Give because you want to, not because you have to.",
   "quotes-429": "You can learn to be at peace wherever you are.",
-  "quotes-430": "Don't just listen to good advice. Do it."
+  "quotes-430": "Don't just listen to good advice. Do it.",
+  "quotes-431": "What you keep makes you wealthy. What you spend only makes you look that way."
 };

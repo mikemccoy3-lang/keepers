@@ -505,7 +505,8 @@
       ["Luke 12:48", "Unto whomsoever much is given, of him shall be much required.", "King James Bible"],
       ["2 Corinthians 9:7", "God loveth a cheerful giver.", "King James Bible"],
       ["Philippians 4:11", "I have learned, in whatsoever state I am, therewith to be content.", "King James Bible"],
-      ["James 1:22", "Be ye doers of the word, and not hearers only.", "King James Bible"]
+      ["James 1:22", "Be ye doers of the word, and not hearers only.", "King James Bible"],
+      ["Thomas J. Stanley and William D. Danko", "Wealth is what you accumulate, not what you spend.", "The Millionaire Next Door, 1996"]
     ],
     // Lessons: a short paragraph, a blank line, then something to try.
     Lessons: [
@@ -544,7 +545,12 @@
       ["A plan quiets the mind", "Unfinished tasks nag at us, even when we're busy with something else. Researchers found that you don't have to finish a task to get relief. Making a specific plan for when and how you'll do it settled much of the mental noise.\n\nTry it: Can't sleep? Write down the task, the day and the first step.", "Masicampo and Baumeister, 2011"],
       ["When the measure becomes the goal", "Reward people for the number of calls they make and you'll get lots of short calls. This is Goodhart's law: once a measure becomes a target, it stops being a good measure. People hit the number and miss the point.\n\nTry it: For any number you track, ask how someone could hit it and still fail.", "Goodhart's law, named for economist Charles Goodhart"],
       ["The obstacle is the way", "Marcus Aurelius ran the Roman Empire through war and plague, and wrote notes to himself to stay steady. In one, he says the mind can turn whatever blocks it into fuel. The thing standing in the way becomes the way forward.\n\nTry it: Take today's biggest obstacle. What could it teach you, or force you to get better at?", "Marcus Aurelius, Meditations, book 5"],
-      ["Gold in the cracks", "In the Japanese craft of kintsugi, broken pottery is repaired with lacquer and dusted with gold. The cracks aren't hidden. They become part of the bowl's story and, to many people, the most beautiful part of it.\n\nTry it: Think of something hard you came through. What did it add to you?", "Kintsugi, Japanese pottery repair"]
+      ["Gold in the cracks", "In the Japanese craft of kintsugi, broken pottery is repaired with lacquer and dusted with gold. The cracks aren't hidden. They become part of the bowl's story and, to many people, the most beautiful part of it.\n\nTry it: Think of something hard you came through. What did it add to you?", "Kintsugi, Japanese pottery repair"],
+      ["Income isn't wealth", "Two researchers studied American millionaires and split people into two groups: those who earn a lot and those who own a lot. Plenty of high earners had little to show for it, because it all got spent. One caution: the book studied people who made it, not those who did the same things and didn't.\n\nTry it: Write down what you kept last month, not what you made.", "The Millionaire Next Door, 1996"],
+      ["The net worth test", "A rough check: multiply your age by your household's yearly income before tax, then divide by 10. Subtract anything you inherited. At 50 with $100,000 coming in, that's $500,000. It's a rule of thumb, and it's too tough on younger people.\n\nTry it: Run your own number, then compare it with what you own minus what you owe.", "The Millionaire Next Door, 1996"],
+      ["Looking rich is expensive", "Most of the millionaires in the study didn't look the part. They spent far less than you'd guess on cars, watches and clothes. The people who looked rich were often spending the money that would have made them rich.\n\nTry it: Before your next big purchase, ask whether you'd still want it if nobody ever saw it.", "The Millionaire Next Door, 1996"],
+      ["Neighbors set your spending", "The researchers expected to find millionaires in the fanciest neighborhoods. Many lived in ordinary ones. It's hard to live near big spenders and not start keeping up, and the house payment is only the start of it.\n\nTry it: Name one thing you pay for mostly because the people around you have it.", "The Millionaire Next Door, 1996"],
+      ["Help that holds kids back", "In the study, people who built wealth mostly did it without regular money from their parents, and their grown kids tended to support themselves too. Steady cash can turn into something a person plans around. A skill or an introduction lasts longer.\n\nTry it: Next time you want to help a grown child with money, offer to teach or connect them first.", "The Millionaire Next Door, 1996"]
     ]
   };
   window.STARTER_CARDS = Object.entries(DECK).flatMap(([topic, rows]) =>
