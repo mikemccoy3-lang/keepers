@@ -1,9 +1,9 @@
 "use strict";
 /* ---------- Storage: everything lives in one saved object on this phone ---------- */
 const KEY = "keepers";
-const COLORS = { Quotes: "#343B45", Lessons: "#0F5C66", Stories: "#343B45", Dilemmas: "#343B45", Cases: "#343B45", Fitness: "#C8371F", Habits: "#1F5FBF", Money: "#1E6B45", AI: "#5A3FB0", Leadership: "#8A4B08", Marriage: "#A52A5B" };
+const COLORS = { Quotes: "#343B45", Lessons: "#0F5C66", Notes: "#2B6470", Stories: "#343B45", Dilemmas: "#343B45", Cases: "#343B45", Fitness: "#C8371F", Habits: "#1F5FBF", Money: "#1E6B45", AI: "#5A3FB0", Leadership: "#8A4B08", Marriage: "#A52A5B" };
 const EXTRA = ["#2B6470", "#7A3B2E", "#3D4F8F", "#5B5F1E", "#6B3A78"];
-const fresh = () => ({ v: 1, cards: [], edits: {}, hidden: {}, kept: {}, stashes: [], seen: {}, day: null, perDay: 10, off: [], lastBackup: null, mix: 0, stories: {}, dilemmas: {}, cases: {} }); // kept = your favorites, stashes = folders inside them;
+const fresh = () => ({ v: 1, cards: [], edits: {}, hidden: {}, kept: {}, stashes: [], seen: {}, day: null, perDay: 10, off: [], lastBackup: null, mix: 0, action: null, log: [], weeks: {}, remind: "07:00", nudged: "", stories: {}, dilemmas: {}, cases: {} }); // kept = your favorites, stashes = folders inside them;
 const dayKey = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 const obj = x => (x && typeof x === "object" && !Array.isArray(x) ? x : {});
 const strs = x => (Array.isArray(x) ? x.filter(s => typeof s === "string" && s.trim()) : []);
@@ -31,6 +31,11 @@ function normalize(raw) { // makes saved or restored data safe to use
   s.perDay = [5, 10, 15, 20].includes(r.perDay) ? r.perDay : 10;
   s.off = strs(r.off); s.lastBackup = typeof r.lastBackup === "string" ? r.lastBackup : null;
   s.mix = r.mix | 0;
+  if (typeof r.action?.text === "string" && typeof r.action.date === "string") s.action = { id: String(r.action.id), text: r.action.text, date: r.action.date }; // the one thing you said you'd try
+  s.log = (Array.isArray(r.log) ? r.log : []).filter(x => typeof x?.text === "string" && typeof x.date === "string").map(x => ({ date: x.date, text: x.text, did: !!x.did })).slice(-400);
+  for (const [k, v] of Object.entries(obj(r.weeks))) if (typeof v === "string") s.weeks[k] = v; // answers to the weekly question
+  if (/^\d\d:\d\d$/.test(r.remind)) s.remind = r.remind;
+  if (typeof r.nudged === "string") s.nudged = r.nudged;
   for (const [k, v] of Object.entries(obj(r.cases))) if ([0, 1, 2].includes(v)) s.cases[k] = v; // which option you chose
   for (const [k, v] of Object.entries(obj(r.stories))) if ([0, 1, 2, 3].includes(v)) s.stories[k] = v; // best quiz score
   for (const [k, v] of Object.entries(obj(r.dilemmas))) if (Array.isArray(v) && [0, 1, 2].includes(v[0]) && [0, 1].includes(v[1])) s.dilemmas[k] = [v[0], v[1]]; // your choice, and whether you stuck with it
@@ -47,6 +52,7 @@ function save() {
 /* ---------- Helpers ---------- */
 const $ = s => document.querySelector(s);
 const view = $("#view"), sheet = $("#sheet");
+const longDate = k => new Date(k + "T12:00").toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" });
 const daysAgo = n => { const d = new Date(); return dayKey(new Date(d.getFullYear(), d.getMonth(), d.getDate() - n)); };
 const newId = () => "u-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 function h(tag, props = {}, ...kids) { // builds elements as text, so card content can never run as code
@@ -63,7 +69,7 @@ function h(tag, props = {}, ...kids) { // builds elements as text, so card conte
 }
 const ICONS = {
   today: "M4 7h12v13H4zM8 7V4h12v13h-4", add: "M12 5v14M5 12h14", more: "M4 7h16M4 12h16M4 17h16",
-  explore: "M12 21v-8M12 13L5 6M12 13l7-7M5 11V6h5M14 6h5v5", heart: "M12 20.5C5 15.5 3 12 3 8.8 3 6 5.2 4 7.7 4 9.5 4 11 4.9 12 6.5 13 4.9 14.5 4 16.3 4 18.8 4 21 6 21 8.8 21 12 19 15.5 12 20.5z", listen: "M4 9v6h4l5 4V5L8 9zM16.5 8.5a5 5 0 0 1 0 7M19 6a9 9 0 0 1 0 12", stop: "M6 6h12v12H6z"
+  explore: "M12 21v-8M12 13L5 6M12 13l7-7M5 11V6h5M14 6h5v5", share: "M12 15V4M8 8l4-4 4 4M5 12v8h14v-8", heart: "M12 20.5C5 15.5 3 12 3 8.8 3 6 5.2 4 7.7 4 9.5 4 11 4.9 12 6.5 13 4.9 14.5 4 16.3 4 18.8 4 21 6 21 8.8 21 12 19 15.5 12 20.5z", listen: "M4 9v6h4l5 4V5L8 9zM16.5 8.5a5 5 0 0 1 0 7M19 6a9 9 0 0 1 0 12", stop: "M6 6h12v12H6z"
 };
 function icon(name, cls = "") {
   const s = document.createElementNS("http://www.w3.org/2000/svg", "svg"), p = document.createElementNS(s.namespaceURI, "path");
@@ -85,6 +91,7 @@ const allCards = () => [...[...window.STARTER_CARDS, ...EXPLORE_CARDS.filter(c =
 const topics = () => [...new Set([...Object.keys(COLORS), ...allCards().map(c => c.topic)])].filter(t => allCards().some(c => c.topic === t));
 const colorOf = t => COLORS[t] || EXTRA[[...t].reduce((n, ch) => n + ch.codePointAt(0), 0) % EXTRA.length];
 const isQuote = c => c.topic === "Quotes";
+const isNote = c => c.topic === "Notes";
 const isLesson = c => c.topic === "Lessons";
 const kindOf = c => (isLesson(c) ? "Lesson" : exploreKind(c.id) ? `From a ${KINDS[exploreKind(c.id)].one}` : c.topic);
 const hash = t => [...t].reduce((n, ch) => (n * 31 + ch.codePointAt(0)) >>> 0, 7);
@@ -105,6 +112,10 @@ function pick(n, skip) { // favorites are never dealt again. They wait in Favori
   const mine = pool.filter(c => c.id.startsWith("u-") && !S.seen[c.id] && !S.kept[c.id]); // your imports come first
   const groups = {};
   for (const c of shuffle(pool.filter(c => !c.id.startsWith("u-") && !S.seen[c.id] && !S.kept[c.id]))) (groups[c.topic] ||= []).push(c);
+  if (groups.Quotes) { // lean a little toward the people you save most
+    const saved = {}; for (const c of allCards()) if (isQuote(c) && S.kept[c.id]) saved[c.title] = (saved[c.title] || 0) + 1;
+    groups.Quotes = groups.Quotes.map(c => [Math.random() ** (1 / (1 + Math.min(3, saved[c.title] || 0))), c]).sort((a, b) => b[0] - a[0]).map(x => x[1]);
+  }
   const mixed = [], order = shuffle(Object.keys(groups));
   while (order.some(t => groups[t].length)) for (const t of order) if (groups[t].length) mixed.push(groups[t].shift()); // one per topic, round and round
   const old = pool.filter(c => S.seen[c.id] && !S.kept[c.id]).sort((a, b) => (S.seen[a.id] < S.seen[b.id] ? -1 : 1)); // nothing new left: oldest first
@@ -171,6 +182,108 @@ function simplify(c) {
   return h("div", { className: "simple" }, box, btn);
 }
 
+/* ---------- One small action ---------- */
+const actionFor = id => window.ACTIONS?.[id] || (allCards().find(c => c.id === id && isLesson(c))?.idea.split("Try it: ")[1] || "").trim();
+function actionBox(c) { // shown on life tips and lessons in Today
+  if (c.id.startsWith("u-") || S.edits[c.id] || !actionFor(c.id)) return "";
+  const btn = h("button", { className: "simplify", onclick: () => {
+    const on = S.action?.id === c.id;
+    S.action = on ? null : { id: c.id, text: actionFor(c.id), date: dayKey() }; save();
+    document.querySelectorAll(".doit button").forEach(b => b.sync()); toast(on ? "Okay, never mind." : "Good. I'll ask how it went tomorrow.");
+  } });
+  btn.sync = () => { const on = S.action?.id === c.id; btn.textContent = on ? "You're on it" : "I'll do this"; btn.setAttribute("aria-pressed", on); }; btn.sync();
+  return h("div", { className: "doit" }, isLesson(c) ? "" : h("p", {}, h("b", {}, "Try this today: "), actionFor(c.id)), btn);
+}
+function renderCheck() { // the day after you take one on
+  view.className = "play";
+  const a = S.action, finish = (did, msg) => () => { S.log.push({ date: a.date, text: a.text, did }); S.action = null; save(); show("today"); toast(msg); };
+  view.replaceChildren(h("header", { className: "top" }, h("h1", {}, "How did it go?")),
+    h("article", { className: "card check", color: "#1E5A48" }, h("p", { className: "kind" }, "You said you'd do this"), h("p", { className: "takeaway" }, a.text),
+      h("div", { className: "choices" }, h("button", { onclick: finish(true, "Nice work.") }, h("b", {}, "I did it")),
+        h("button", { onclick: () => { a.date = dayKey(); save(); show("today"); toast("Okay. I'll ask again tomorrow."); } }, h("b", {}, "Not yet, I'll try today")),
+        h("button", { onclick: finish(false, "No problem. On to the next one.") }, h("b", {}, "Let it go")))));
+}
+
+/* ---------- Share a card as a picture ---------- */
+function makePicture(c) {
+  const W = 1080, H = 1350, pad = 96, cv = h("canvas", { width: W, height: H }), g = cv.getContext("2d"), sans = '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+  const quote = isQuote(c), body = quote ? `\u201C${c.idea}\u201D` : c.idea;
+  const wrap = (text, font) => { g.font = font; const out = [];
+    for (const line of text.split("\n")) { let cur = ""; for (const word of line.split(" ")) { const next = cur ? cur + " " + word : word; if (cur && g.measureText(next).width > W - pad * 2) { out.push(cur); cur = word; } else cur = next; } out.push(cur); }
+    return out; };
+  let size = quote ? 92 : 50, lines, head, tall;
+  const headSize = () => (quote ? Math.max(34, size * 0.52) : Math.max(44, size * 1.4)), headFont = () => `700 ${headSize()}px ${sans}`, bodyFont = () => `${quote ? 750 : 400} ${size}px ${sans}`;
+  do { size -= 2; lines = wrap(body, bodyFont()); head = c.topic === "Notes" ? [] : wrap(c.title, headFont()); tall = lines.length * size * 1.3 + head.length * headSize() * 1.25 + 50; }
+  while (size > 20 && (tall > H - pad * 2 - 60 || lines.some(l => g.measureText(l).width > W - pad * 2 && size > 40)));
+  g.fillStyle = cardColor(c); g.fillRect(0, 0, W, H); g.fillStyle = "#fff"; g.textBaseline = "top";
+  let y = Math.max(pad, (H - tall) / 2);
+  const put = (rows, font, step) => { g.font = font; for (const r of rows) { g.fillText(r, pad, y); y += step; } };
+  if (quote) { put(lines, bodyFont(), size * 1.3); y += 50; put(head, headFont(), headSize() * 1.25); }
+  else { put(head, headFont(), headSize() * 1.25); y += head.length ? 50 : 0; put(lines, bodyFont(), size * 1.3); }
+  return cv;
+}
+async function shareCard(c) { // made in one go, because iPhones only allow sharing straight after a tap
+  const data = atob(makePicture(c).toDataURL("image/png").split(",")[1]), file = new File([Uint8Array.from(data, ch => ch.charCodeAt(0))], "keepers-card.png", { type: "image/png" });
+  try {
+    if (navigator.canShare?.({ files: [file] })) await navigator.share({ files: [file] });
+    else { download(file); toast("Picture saved to your downloads."); }
+  } catch (e) { if (e.name !== "AbortError") toast("Couldn't share that. Try again."); }
+}
+function download(file) { const a = h("a", { href: URL.createObjectURL(file), download: file.name }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); }
+const shareBtn = get => h("button", { className: "btn square", "aria-label": "Share as a picture", onclick: () => { const c = get(); if (c) shareCard(c); } }, icon("share"));
+
+/* ---------- Weekly look back ---------- */
+const weekKey = (back = 0) => daysAgo(new Date().getDay() + back * 7); // the Sunday that started the week
+function renderWeek() {
+  view.className = "week";
+  const since = daysAgo(6), key = weekKey(), n = Math.round(new Date(key + "T12:00").getTime() / 6048e5), Q = window.QUESTIONS || [];
+  const saved = allCards().filter(c => S.kept[c.id]?.at >= since).sort((a, b) => S.kept[b.id].at.localeCompare(S.kept[a.id].at)), tried = S.log.filter(x => x.date >= since), before = S.weeks[weekKey(1)];
+  const back = () => show("week"), answer = h("textarea", { value: S.weeks[key] || "", maxLength: 2000, placeholder: "A sentence is plenty.", oninput: e => { if (e.target.value.trim()) S.weeks[key] = e.target.value; else delete S.weeks[key]; save(); } });
+  view.replaceChildren(h("button", { className: "back", onclick: () => show("favorites") }, "Favorites"), h("h1", {}, "Your week"),
+    h("label", { className: "field big" }, Q.length ? Q[n % Q.length] : "How was your week?", answer),
+    before ? h("div", { className: "note" }, h("b", {}, "Last week you wrote"), h("p", { className: "pre" }, before)) : "",
+    h("h2", {}, `Saved in the last 7 days, ${saved.length}`),
+    saved.length ? h("button", { className: "btn main wide", onclick: () => reflect("Your week", saved.map(c => c.id), back) }, icon("heart", "fillable"), saved.length === 1 ? "Reflect on this card" : `Reflect on these ${saved.length}`) : h("p", { className: "soft" }, "Nothing saved this week. That's fine."),
+    saved.length ? h("ul", { className: "list" }, saved.map(c => cardRow(c, back))) : "",
+    h("h2", {}, "What you tried"),
+    tried.length ? h("div", { className: "note" }, h("b", {}, `You did ${tried.filter(x => x.did).length} of ${tried.length}`), h("ul", { className: "tried" }, tried.map(x => h("li", {}, `${x.text} ${x.did ? "Done." : "Let go."}`))))
+      : h("p", { className: "soft" }, "Tap I'll do this on a tip or lesson in Today, and it'll show up here."),
+    h("h2", {}, "Before you go"), h("p", { className: "soft" }, S.lastBackup ? `Last backup: ${longDate(S.lastBackup)}.` : "You haven't made a backup yet."), h("button", { className: "btn wide", onclick: backup }, "Back up now"));
+}
+
+/* ---------- Quick add ---------- */
+function parseQuick(text) { // "Quote" - Name becomes a quote, anything else becomes a note. Leave a blank line between them.
+  const blocks = [];
+  for (const b of text.replace(/\r/g, "").trim().split(/\n\s*\n/).map(b => b.trim()).filter(Boolean)) /^[\u2014\u2013-]{1,2}\s*[^\s\u2014\u2013-][^\n]{0,80}$/.test(b) && blocks.length ? (blocks[blocks.length - 1] += "\n" + b) : blocks.push(b);
+  return blocks.map(all => {
+    const bare = s => s.trim().replace(/^["\u201C]\s*|\s*["\u201D]$/g, "").trim(), note = { title: "My note", idea: all, topic: "Notes", source: "" };
+    const name = s => { const [, who, rest] = s.trim().match(/^([^,(]+(?:, (?:Jr|Sr|PhD|MD)\.?)?)[,(]?\s*(.*)$/s) || [, s, ""]; return { title: who.trim(), source: rest.replace(/\)$/, "").trim() }; };
+    let m = all.match(/^(.+)\n\s*[\u2014\u2013-]{1,2}\s*([^\n]{2,80})$/s) || all.match(/^(["\u201C].+["\u201D])\s*(?:[\u2014\u2013-]{1,2}|by )?\s*([^\n]{2,80})$/s) || all.match(/^(.+[^\s])\s+(?:[\u2014\u2013]|--?)\s*((?:[A-Z][\w.'\u2019]*|of|the|de|von|van)(?: (?:[A-Z][\w.'\u2019]*|of|the|de|von|van)){1,4}(?:, (?:Jr|Sr)\.?)?)$/s);
+    if (m) return { quote: { idea: bare(m[1]), topic: "Quotes", ...name(m[2]) }, note, isNote: false };
+    const quoted = /^["\u201C][^"\u201C\u201D]+["\u201D]$/.test(all);
+    return { quote: { title: "Unknown", idea: bare(all), topic: "Quotes", source: "" }, note, isNote: !quoted };
+  });
+}
+function quickAdd() {
+  const flips = {}, list = h("div", { className: "found", role: "status" }), btn = h("button", { className: "btn main wide", disabled: true }, "Save");
+  const box = h("textarea", { "aria-label": "Paste or type a quote or a thought", placeholder: "Paste a quote with who said it, or type a thought", maxLength: 8000, oninput: () => draw() });
+  const rows = () => parseQuick(box.value).map(r => ({ ...r, isNote: r.isNote !== !!flips[r.note.idea] }));
+  function draw() {
+    const all = rows(); btn.disabled = !all.length; btn.textContent = all.length > 1 ? `Save all ${all.length}` : "Save";
+    list.replaceChildren(...all.map(r => h("div", { className: "setting" }, h("span", {}, r.isNote ? "Note" : `Quote by ${r.quote.title}`, all.length > 1 ? h("small", {}, r.note.idea.slice(0, 50)) : ""),
+      h("button", { className: "chip", onclick: () => { flips[r.note.idea] = !flips[r.note.idea]; draw(); } }, r.isNote ? "It's a quote" : "It's a note"))));
+  }
+  btn.onclick = () => {
+    const have = new Set(allCards().map(c => c.idea.toLowerCase())), out = []; let dupes = 0;
+    for (const r of rows()) { const c = cleanCard(r.isNote ? r.note : r.quote); if (have.has(c.idea.toLowerCase())) dupes++; else if (c.idea) { have.add(c.idea.toLowerCase()); out.push({ id: newId(), ...c }); } }
+    if (!out.length) return toast("You already have that one.");
+    S.cards.push(...out); for (const c of out) S.kept[c.id] = { at: dayKey(), stashes: [], note: "" };
+    if (!save()) { S.cards = S.cards.filter(c => !out.includes(c)); for (const c of out) delete S.kept[c.id]; return; }
+    box.value = ""; draw(); toast((out.length === 1 ? "Saved to Favorites." : `Saved ${out.length} to Favorites.`) + (dupes ? ` Skipped ${dupes} you already have.` : ""));
+  };
+  return h("section", { className: "note" }, h("b", {}, "Quick add"), h("p", { className: "soft" }, "For more than one, leave a blank line between them."), h("div", { className: "field" }, box), list, btn);
+}
+
 /* ---------- Today ---------- */
 let tab = "today";
 function sourceLine(c) {
@@ -179,6 +292,7 @@ function sourceLine(c) {
   return h("p", { className: "src" }, "Source: ", c.link ? h("a", { href: c.link, target: "_blank", rel: "noopener noreferrer" }, c.source || new URL(c.link).hostname) : c.source);
 }
 function renderToday() {
+  if (S.action && S.action.date < dayKey()) return renderCheck();
   ensureDay();
   const byId = new Map(allCards().map(c => [c.id, c]));
   const D = S.day, cards = D.ids.map(id => byId.get(id)).filter(Boolean);
@@ -188,14 +302,15 @@ function renderToday() {
   const keepBtn = h("button", { className: "btn main", onclick: () => {
     toggle(cards[at].id); acts();
   } });
-  const row = h("div", { className: "acts" }, listenBtn, keepBtn);
+  const shareToday = shareBtn(() => cards[at]);
+  const row = h("div", { className: "acts" }, shareToday, listenBtn, keepBtn);
   function readFrom(i) { const c = cards[i]; if (!c) return acts(); speak(c, () => { if (tab !== "today" || !deck.isConnected) return; if (i + 1 < cards.length) { go(i + 1); readFrom(i + 1); } else acts(); }); acts(); }
   function acts() {
     const c = cards[at], kept = c && S.kept[c.id];
     listenBtn.replaceChildren(icon(speaking ? "stop" : "listen"), speaking ? "Stop" : "Listen");
     keepBtn.replaceChildren(icon("heart", "fillable"), kept ? "Saved" : "Save");
     keepBtn.setAttribute("aria-pressed", !!kept);
-    listenBtn.disabled = keepBtn.disabled = !c;
+    shareToday.disabled = listenBtn.disabled = keepBtn.disabled = !c;
   }
   function moved() {
     count.textContent = at < cards.length ? `${at + 1} of ${cards.length}` : "Done";
@@ -212,11 +327,12 @@ function renderToday() {
     const left = Object.keys(KINDS).filter(nextUp), next = left[new Date().getDate() % (left.length || 1)]; // a different kind each day
     end.replaceChildren(h("h2", {}, cards.length ? "That's it for today." : "No cards to show."),
       h("p", { className: "soft" }, cards.length ? `You read ${cards.length} and saved ${kept}. Fresh cards tomorrow.` : "Turn on a topic in More, or add some cards."),
+      new Date().getDay() === 0 ? h("button", { className: "btn main", onclick: () => show("week") }, "Look back at your week") : "",
       more.length ? h("button", { className: "btn", onclick: () => { D.ids.push(...more); D.done = false; D.at = at; save(); renderToday(); } }, `Show ${more.length} more`) : "",
       next ? h("button", { className: "btn", onclick: () => show("explore", `${next}/${nextUp(next).id}`) }, icon("explore"), `Try a ${KINDS[next].one}`) : "");
   }
   const faces = cards.map((c, i) => {
-    const a = h("article", { className: "card", color: cardColor(c), "aria-label": `Card ${i + 1}` }, h("p", { className: "kind" }, kindOf(c)), ...face(c), sourceLine(c) || "");
+    const a = h("article", { className: "card", color: cardColor(c), "aria-label": `Card ${i + 1}` }, h("p", { className: "kind" }, kindOf(c)), ...face(c), actionBox(c), sourceLine(c) || "");
     return a;
   });
   deck.append(...faces, end); drawEnd();
@@ -335,12 +451,13 @@ const PLAY = {
 };
 
 /* ---------- Favorites ---------- */
+const cardRow = (c, changed) => h("li", {}, h("button", { className: "row", color: cardColor(c), onclick: () => openCard(c.id, changed) }, h("i"), h("b", {}, isQuote(c) || isNote(c) ? c.idea : c.title), h("span", {}, [isQuote(c) ? c.title : c.topic, ...(S.kept[c.id]?.stashes || []), S.kept[c.id]?.note && "Has a note"].filter(Boolean).join(", "))));
 const lib = { q: "", scope: "kept", topic: "" };
 function renderFavorites() {
   const list = h("ul", { className: "list" }), info = h("p", { className: "soft", role: "status" }), go = h("button", { className: "btn main wide" });
   const folders = h("div", { className: "chips", role: "group", "aria-label": "Folders" }), tops = h("div", { className: "chips", role: "group", "aria-label": "Types" });
   const every = h("button", { className: "btn wide", onclick: () => { lib.scope = lib.scope === "all" ? "kept" : "all"; lib.topic = ""; draw(); view.scrollTop = 0; } });
-  const title = h("h1", {}), chip = (label, on, fn) => h("button", { className: "chip", "aria-pressed": on, onclick: fn }, label);
+  const week = h("button", { className: "btn wide", onclick: () => show("week") }, "Look back at your week"), title = h("h1", {}), chip = (label, on, fn) => h("button", { className: "chip", "aria-pressed": on, onclick: fn }, label);
   function draw() {
     if (lib.scope[0] === "#" && !S.stashes.includes(lib.scope.slice(1))) lib.scope = "kept";
     const all = lib.scope === "all", cards = allCards(), inScope = cards.filter(c => all || (S.kept[c.id] && (lib.scope === "kept" || S.kept[c.id].stashes.includes(lib.scope.slice(1)))));
@@ -361,12 +478,12 @@ function renderFavorites() {
       : words.length ? "No matches. Try fewer words, or browse every card."
       : lib.scope === "kept" ? "Nothing saved yet. Tap Save on any card and it'll wait for you here."
       : "This folder is empty. Open a favorite to add it here.";
-    go.hidden = all || !found.length; go.replaceChildren(icon("heart", "fillable"), found.length === 1 ? "Reflect on this card" : `Reflect on these ${found.length}`);
+    week.hidden = all; go.hidden = all || !found.length; go.replaceChildren(icon("heart", "fillable"), found.length === 1 ? "Reflect on this card" : `Reflect on these ${found.length}`);
     go.onclick = () => reflect(lib.scope[0] === "#" ? lib.scope.slice(1) : "Favorites", found.map(c => c.id), () => show("favorites"));
-    list.replaceChildren(...found.map(c => h("li", {}, h("button", { className: "row", color: cardColor(c), onclick: () => openCard(c.id, draw) }, h("i"), h("b", {}, isQuote(c) ? c.idea : c.title), h("span", {}, [isQuote(c) ? c.title : c.topic, ...(S.kept[c.id]?.stashes || []), S.kept[c.id]?.note && "Has a note"].filter(Boolean).join(", "))))));
+    list.replaceChildren(...found.map(c => cardRow(c, draw)));
   }
   const search = h("input", { className: "search", type: "search", placeholder: "Search", "aria-label": "Search your cards", value: lib.q, oninput: e => { lib.q = e.target.value; draw(); } });
-  view.replaceChildren(title, go, search, tops, folders, h("div", { className: "wide" }, info), list, every); draw();
+  view.replaceChildren(title, go, week, search, tops, folders, h("div", { className: "wide" }, info), list, every); draw();
 }
 // Reads a set of cards one at a time, at your own pace.
 function reflect(name, ids, leave) {
@@ -382,7 +499,7 @@ function reflect(name, ids, leave) {
     const card = h("article", { className: "card", color: cardColor(c), tabIndex: -1, "aria-label": `Card ${at + 1} of ${cards.length}` }, h("p", { className: "kind" }, kindOf(c)), ...face(c),
       k?.note ? h("div", { className: "mine" }, h("b", {}, "Your note"), h("p", {}, k.note)) : "",
       h("div", { className: "mini" }, k ? h("button", { className: "simplify", onclick: () => openCard(c.id, draw, true) }, k.note ? "Edit note" : "Add a note")
-        : h("button", { className: "simplify", onclick: () => { toggle(c.id); draw(); } }, "Save to Favorites")),
+        : h("button", { className: "simplify", onclick: () => { toggle(c.id); draw(); } }, "Save to Favorites"), h("button", { className: "simplify", onclick: () => shareCard(c) }, "Share")),
       sourceLine(c) || "");
     view.replaceChildren(h("header", { className: "top" }, h("button", { className: "back", onclick: leave }, "Done"), h("b", {}, name), h("span", { className: "count" }, `${at + 1} of ${cards.length}`)),
       h("div", { className: "bar" }, h("i", { style: `transform:scaleX(${(at + 1) / cards.length})` })), card,
@@ -405,7 +522,7 @@ function openCard(id, changed, writing) {
   const label = () => listen.replaceChildren(icon(speaking ? "stop" : "listen"), speaking ? "Stop" : "Listen"); label();
   openSheet(h("div", { className: "head" }, h("b", {}, k ? "In your Favorites" : "Not saved"), closeBtn()),
     h("article", { className: "card", color: cardColor(c) }, h("p", { className: "kind" }, kindOf(c)), ...face(c), sourceLine(c)),
-    h("div", { className: "acts" }, listen, h("button", { className: "btn main", "aria-pressed": !!k, onclick: () => { if (toggle(id)) again(); } }, icon("heart", "fillable"), k ? "Saved" : "Save")),
+    h("div", { className: "acts" }, shareBtn(() => c), listen, h("button", { className: "btn main", "aria-pressed": !!k, onclick: () => { if (toggle(id)) again(); } }, icon("heart", "fillable"), k ? "Saved" : "Save")),
     k ? h("label", { className: "field" }, "Your note", note) : "",
     h("h2", {}, "Folders"),
     h("div", { className: "chips wrap" }, S.stashes.map(s => h("button", { className: "chip", "aria-pressed": !!k?.stashes.includes(s), onclick: () => {
@@ -460,7 +577,7 @@ function renderAdd(edit) {
     h("button", { className: "btn main wide", type: "submit" }, edit ? "Save changes" : "Save card"));
   if (edit) return view.replaceChildren(h("h1", {}, "Edit card"), form, h("button", { className: "btn wide", onclick: () => show("favorites") }, "Cancel"));
   const paste = h("textarea", { "aria-label": "Paste Claude's reply", placeholder: "Paste Claude's reply here", autocapitalize: "none", spellcheck: false });
-  view.replaceChildren(h("h1", {}, "Add cards"),
+  view.replaceChildren(h("h1", {}, "Add cards"), quickAdd(),
     h("section", { className: "note" }, h("b", {}, "Turn a book or article into cards"),
       h("p", { className: "soft" }, "Copy the instructions, paste them into Claude with your article or notes, then paste the reply below."),
       h("button", { className: "btn wide", onclick: async () => { const text = RECIPE.replace("TOPICS", topics().join(", ")); try { await navigator.clipboard.writeText(text); toast("Copied. Now paste it into Claude."); } catch { paste.value = text; paste.select(); toast("Copy the selected text, then paste it into Claude."); } } }, "Copy instructions for Claude"),
@@ -474,7 +591,7 @@ function renderAdd(edit) {
           toast(`Added ${out.length} ${out.length === 1 ? "card" : "cards"}. They'll start showing up tomorrow.` + (bad + dupes ? ` Skipped ${bad + dupes}.` : ""));
         } catch (e) { toast(e.message); }
       } }, "Import cards")),
-    h("h2", {}, "Write your own"), form);
+    h("h2", {}, "Write a full card"), form);
 }
 
 /* ---------- More: settings and backup ---------- */
@@ -483,8 +600,8 @@ async function backup() {
   const file = new File([text], name, { type: "application/json" });
   try {
     if (navigator.canShare?.({ files: [file] })) await navigator.share({ files: [file] });
-    else { const a = h("a", { href: URL.createObjectURL(file), download: name }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); }
-    S.lastBackup = stamp; save(); if (tab === "more") renderMore(); toast("Backup made.");
+    else download(file);
+    S.lastBackup = stamp; save(); if (tab === "more" || tab === "week") show(tab); toast("Backup made.");
   } catch (e) { if (e.name !== "AbortError") toast("The backup didn't work. Try again."); }
 }
 async function restore(file) {
@@ -497,7 +614,7 @@ async function restore(file) {
     renderMore(); toast("Backup restored.");
   } catch { toast("That isn't a Keepers backup file."); }
 }
-const APP_VERSION = 15; // keep in step with VERSION in sw.js
+const APP_VERSION = 16; // keep in step with VERSION in sw.js
 async function checkForUpdate() {
   toast("Checking...");
   try {
@@ -516,14 +633,18 @@ async function offlineReady(line) {
 function renderMore() {
   const offline = h("p", { className: "soft" }); offlineReady(offline);
   const pickFile = h("input", { type: "file", accept: ".json,application/json", hidden: true, onchange: e => { const f = e.target.files[0]; e.target.value = ""; if (f) restore(f); } });
+  const phrase = h("p", { className: "note" }), say = () => { const [H, M] = S.remind.split(":"); phrase.replaceChildren(h("b", {}, "Say this to your iPhone, once: "), `\u201CHey Siri, remind me every day at ${H % 12 || 12}:${M} ${H < 12 ? "AM" : "PM"} to open Keepers.\u201D`); }; say();
   view.replaceChildren(h("h1", {}, "More"),
     h("h2", {}, "Backup"),
-    h("p", { className: "soft" }, `Your cards are saved only on this phone. ${S.lastBackup ? `Last backup: ${new Date(S.lastBackup + "T12:00").toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" })}.` : "You haven't made a backup yet."}`),
+    h("p", { className: "soft" }, `Your cards are saved only on this phone. ${S.lastBackup ? `Last backup: ${longDate(S.lastBackup)}.` : "You haven't made a backup yet."}`),
     h("button", { className: "btn main wide", onclick: backup }, "Back up now"), h("button", { className: "btn wide", onclick: () => pickFile.click() }, "Restore a backup"), pickFile,
     h("h2", {}, "Daily cards"),
     h("label", { className: "setting" }, "Cards per day", h("select", { onchange: e => { S.perDay = +e.target.value; save(); toast("Starts with tomorrow's cards."); } }, [5, 10, 15, 20].map(n => h("option", { value: n, selected: n === S.perDay }, String(n))))),
-    h("h2", {}, "Topics in Today"), h("p", { className: "soft" }, "Changes start with tomorrow's cards."),
-    ...topics().filter(t => allCards().some(c => c.topic === t && !exploreKind(c.id))).map(t => h("label", { className: "setting" }, t, h("input", { type: "checkbox", checked: !S.off.includes(t), onchange: e => { S.off = S.off.filter(x => x !== t); if (!e.target.checked) S.off.push(t); save(); } }))),
+    h("h2", {}, "Daily reminder"),
+    h("label", { className: "setting" }, "Remind me at", h("input", { type: "time", value: S.remind, onchange: e => { if (e.target.value) { S.remind = e.target.value; save(); say(); } } })),
+    phrase, h("p", { className: "soft" }, "Or open the Reminders app, make a reminder, pick a time and set it to repeat daily."),
+    h("h2", {}, "Topics in Today"), h("p", { className: "soft" }, "Changes start with tomorrow's cards. You'll also see a little more from the people you save most."),
+    ...topics().filter(t => t !== "Notes" && allCards().some(c => c.topic === t && !exploreKind(c.id))).map(t => h("label", { className: "setting" }, t, h("input", { type: "checkbox", checked: !S.off.includes(t), onchange: e => { S.off = S.off.filter(x => x !== t); if (!e.target.checked) S.off.push(t); save(); } }))),
     h("h2", {}, "Folders in Favorites"),
     ...S.stashes.map(s => h("div", { className: "setting" }, s, h("button", { className: "btn bad", "aria-label": `Delete folder ${s}`, onclick: () => {
       if (!confirm(`Delete the folder "${s}"? The cards in it stay in your Favorites.`)) return;
@@ -538,13 +659,13 @@ function renderMore() {
 const TABS = [["today", "Today"], ["explore", "Explore"], ["favorites", "Favorites"], ["add", "Add"], ["more", "More"]];
 function show(name, arg) {
   stopSpeech(); tab = name; view.className = name;
-  $("#tabs").replaceChildren(...TABS.map(([id, label]) => h("button", { "aria-current": id === name ? "page" : null, onclick: () => show(id) }, icon(id === "favorites" ? "heart" : id), label)));
-  ({ today: renderToday, explore: () => renderExplore(arg), favorites: renderFavorites, add: () => renderAdd(arg), more: renderMore })[name]();
+  $("#tabs").replaceChildren(...TABS.map(([id, label]) => h("button", { "aria-current": id === (name === "week" ? "favorites" : name) ? "page" : null, onclick: () => show(id) }, icon(id === "favorites" ? "heart" : id), label)));
+  ({ today: renderToday, explore: () => renderExplore(arg), favorites: renderFavorites, week: renderWeek, add: () => renderAdd(arg), more: renderMore })[name]();
   view.scrollTop = 0;
 }
 show("today");
 if (damaged) toast("Your saved cards couldn't be read. Restore a backup from More.");
-else if (Object.keys(S.kept).length >= 10 && (!S.lastBackup || S.lastBackup < daysAgo(30))) toast("Time for a backup. It's under More.");
+else if ((Object.keys(S.kept).length >= 3 || Object.keys(S.weeks).length) && (!S.lastBackup || S.lastBackup < daysAgo(30)) && S.nudged < daysAgo(2)) { S.nudged = dayKey(); save(); toast("Time for a backup. It's under More."); }
 document.addEventListener("visibilitychange", () => { if (document.hidden) return;
   if (tab === "today" && S.day?.date !== dayKey()) show("today");
   navigator.serviceWorker?.getRegistration().then(reg => reg?.update()).catch(() => {}); // iPhones resume apps without reloading, so check here too

@@ -75,7 +75,18 @@ svg{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:2;stroke-l
 .intro{margin-top:14px}
 .mine{border-left:4px solid #fff;padding-left:14px;margin-bottom:18px}
 .mine p{white-space:pre-wrap;overflow-wrap:anywhere}
-.mini{margin-bottom:20px}
+.mini{margin-bottom:20px;display:flex;flex-wrap:wrap;gap:10px}
+.doit{margin-bottom:20px}
+.doit p{margin-bottom:12px}
+.doit button[aria-pressed=true]{background:#fff;color:#14171A}
+.acts .btn.square{flex:0 0 54px;padding:0}
+.check .takeaway{margin:14px 0 22px}
+.field.big{font-size:22px;line-height:1.3;margin-top:20px}
+.field.big textarea{font-size:18px;margin-top:12px}
+.pre{white-space:pre-wrap;overflow-wrap:anywhere}
+.tried{padding-left:20px;margin-top:8px;display:grid;gap:6px}
+.found small{display:block;color:var(--soft);font-size:15px;overflow-wrap:anywhere}
+.setting input[type=time]{min-height:44px;border:1px solid var(--line);border-radius:10px;background:var(--panel);padding:0 10px}
 [hidden]{display:none!important}
 .next{margin-top:16px;flex:none}
 .card.next h2.headline{margin-top:0}
